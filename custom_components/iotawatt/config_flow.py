@@ -1,5 +1,6 @@
 """Config flow for iotawatt integration."""
 
+from collections.abc import Mapping
 import logging
 from typing import Any, override
 
@@ -105,6 +106,47 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             )
 
         return self.async_create_entry(title=data[CONF_HOST], data=data)
+
+    # Fork addition, adapted from darek-margas/iotawatt_ha
+    # (https://github.com/darek-margas/iotawatt_ha, config_flow.py,
+    # Apache License 2.0): when the IoTaWatt rejects the stored password,
+    # Home Assistant asks for the new one instead of failing on every update.
+    @override
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Handle a rejected username or password on an existing entry."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the current username and password."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            data = {**entry.data, **user_input}
+            if not (errors := await validate_input(self.hass, data)):
+                return self.async_update_reload_and_abort(
+                    entry, data_updates=user_input
+                )
+
+        data_schema = probatio.Schema(
+            {
+                probatio.Required(
+                    CONF_USERNAME,
+                    default=(user_input or entry.data).get(CONF_USERNAME) or "",
+                ): str,
+                probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=data_schema,
+            description_placeholders={CONF_HOST: entry.data[CONF_HOST]},
+            errors=errors,
+        )
 
 
 class CannotConnect(HomeAssistantError):
