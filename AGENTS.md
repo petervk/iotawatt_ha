@@ -60,6 +60,22 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 - Fake only the device or the library's HTTP answers, not this integration's own classes.
 - Each fix in `docs/fixes.md` says how it is tested; keep that line true.
 
+## Bugs
+
+- Find the root cause before changing code. Reproduce the bug with a failing test first, then fix it. Don't stack guesses: if a fix doesn't work, go back and find out why.
+- Before saying something works or is fixed, run the tests (or check CI) and report what they showed.
+
+## Keeping changes small
+
+- Stay close to core's code. Don't refactor, rename or restyle code that the fork shares with core: it makes fixes harder to send upstream and the weekly core-watch comparison harder to read.
+- No cleanups mixed into a fix PR. A cleanup that is worth doing gets its own PR, and only in the fork's own modules. Ruff handles style.
+
+## Plans and tools
+
+- Put plans and design notes in the PR description, not in the repo. Don't add folders such as `docs/superpowers/` or planning files such as `task_plan.md`.
+- The repo is small: don't use subagents or git worktrees for work here.
+- Peter is often away while work runs. Start on the most likely reading of a request and say which one you chose. Ask design questions in one message, and only when the request is unclear.
+
 ## Docs and commits
 
 - When behaviour changes, update `README.md` and `docs/fixes.md` (and this file, if a rule or the code map changes) in the same PR.
