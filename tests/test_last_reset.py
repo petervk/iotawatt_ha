@@ -83,11 +83,12 @@ def test_last_reset_is_present_before_any_update() -> None:
 
 
 def test_last_reset_follows_the_data() -> None:
-    """A new reset window (midnight rollover) is picked up without extra state."""
+    """A new reset window (midnight rollover) is picked up on the next update."""
     data = _energy()
     entity, _ = _entity(data)
 
     data.setBegin("2026-10-21T00:00:00")
+    entity._update_last_reset()  # what each coordinator update does
 
     assert entity.last_reset == datetime(2026, 10, 21, 0, 0)
     assert entity.state_attributes == {"last_reset": "2026-10-21T00:00:00"}

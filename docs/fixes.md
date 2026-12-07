@@ -1,20 +1,18 @@
 # Fixes over the built-in integration
 
-These four changes are independent of the unique IDs for outputs. Each could be proposed to Home Assistant core on its own.
+These changes are independent of the unique IDs for outputs. Each could be proposed to Home Assistant core on its own; the first one is now in core.
 
-## Statistics no longer jump after a restart
+## Statistics no longer jump after a restart (now in Home Assistant itself)
 
-**The problem in core.** The IoTaWatt energy sensors have the `total` state class, so Home Assistant needs a `last_reset` timestamp on every state to compile their long-term statistics (which feed the Energy dashboard). Core only sets `last_reset` when the first data update arrives, so the **first state written after Home Assistant starts has no `last_reset`**, and the following states do.
+Home Assistant fixed this in its own integration in **2026.12.0**, and this fork now uses the same code. It is listed here because the fork still supports Home Assistant 2026.11, where the built-in integration has the problem.
 
-Home Assistant's statistics compiler stores `last_reset` for a five-minute window only if the window's last state has it. If the first state after a restart happens to be the last state of its window, the next window starts without a known `last_reset`, sees the attribute appear, and treats it as a counter reset. It then adds the sensor's **entire reading** to the statistics sum. The live sensor values stay correct; only the statistics (and so the Energy dashboard and any statistics-based card) show a large one-off jump, for every energy sensor at once. Whether it happens depends on timing, roughly one restart in ten with the default 30 second update interval.
+**The problem.** The IoTaWatt energy sensors have the `total` state class, so Home Assistant needs a `last_reset` timestamp on every state to compile their long-term statistics (which feed the Energy dashboard). Before 2026.12.0, core only set `last_reset` when the first data update arrived, so the **first state written after Home Assistant started had no `last_reset`**. If that state was the last one of a five-minute statistics window, the next window saw the attribute appear, treated it as a counter reset and added the sensor's **entire reading** to the statistics sum: a one-off jump for every energy sensor at once, roughly one restart in ten. Seen on a real install: solar gained about 16.3 kWh and grid import 8.7 kWh in one five-minute window.
 
-Seen on a real install after a restart following a 7 minute outage: the solar energy statistics gained about 16.3 kWh in one five-minute window, grid import (which was idle) gained 8.7 kWh, and every other energy sensor gained roughly its own reading. A brand-new installation is affected the same way: its first statistics window is inflated.
+**How it is handled.** `last_reset` is set when the sensor is created and again on every update, so the first state already carries it. The fork adds two things on top of core: `last_reset` is only set on sensors with the `total` state class (Home Assistant refuses it on any other), and an impossible reset time is ignored (see the next section).
 
-**The fix here.** `last_reset` is a property computed from the current coordinator data each time a state is written, instead of a value stored on the first update. Every state, including the first, carries it. It is also only reported for sensors with the `total` state class, which is the only class where Home Assistant allows it.
+**How it is tested.** `tests/test_last_reset.py` runs Home Assistant's real recorder and statistics compiler through a restart and checks that the statistics sum does not jump.
 
-**How it is tested.** `tests/test_last_reset.py` includes a test that runs Home Assistant's real recorder and statistics compiler through a restart. It fails on the core behaviour (the statistics sum jumps by the sensor's full value) and passes with this fix.
-
-**What the fix does not do.** It prevents new occurrences. It does not repair statistics that were already inflated before you installed it.
+**What it does not do.** It prevents new occurrences. It does not repair statistics that were already inflated.
 
 ## Rejecting impossible readings
 
