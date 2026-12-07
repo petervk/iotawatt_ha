@@ -1,0 +1,67 @@
+# Notes for coding agents
+
+This is a HACS fork of Home Assistant core's IoTaWatt integration. Read `README.md` and `docs/fixes.md` first: together they record what the fork changes, why, and how each change is tested. If a change alters a decision recorded there, update them in the same PR.
+
+Peter maintains the fork but is not a coder. Explain changes in plain words, say up front when something needs his hands, and give exact steps.
+
+## Hard rules
+
+- **Upstream work is drafts only.** Home Assistant's AI policy (https://contributors.home-assistant.io/start/ai-policy) does not allow agent-written PRs, issues or replies to maintainers. Never open, comment on or argue an issue or PR in `home-assistant/core` or `home-assistant-libs/iotawattpy`. Draft text for Peter, who posts it in his own words after reading it.
+- **Keep each fix separate** (its own branch and PR, its own module where possible), so it can be proposed to core or the library on its own. Stopgaps that belong upstream (`gentle.py`, `missing.py`) say so at the top of the file; delete them once upstream has the same fix.
+- **Required checks:** the `main` ruleset requires CI checks named exactly `tests`, `hassfest` and `hacs`. Never rename those jobs, and don't turn them into a matrix (that changes the check names).
+- **Be gentle with the IoTaWatt.** It is a small device that can crash under large or frequent web reads. Never fetch `/iotawatt/iotamsgs.txt` or other large files from a device. Don't add polling or requests without a reason, and keep each request small.
+- **No changes to anyone's live system.** Don't change Peter's Home Assistant or IoTaWatt (configuration, entities, restarts) without his OK. Investigate read-only first.
+- **Releases:** Peter publishes releases himself. Don't create, edit or delete releases or tags. Only changes that affect users get a release; docs, CI and test-only changes go out with the next one. See `docs/RELEASING.md`.
+- **Supported Home Assistant:** the oldest supported version is `homeassistant` in `hacs.json`, and CI tests it as well as the newest. Don't use core APIs that version lacks, or raise it, without Peter's OK.
+- **Dependencies:** ask before adding or upgrading a requirement in `manifest.json` or `requirements_test.txt`. Dependabot PRs (GitHub Actions, weekly) are upgrade requests that need Peter's approval before merge.
+- **Licence:** Apache-2.0. Code borrowed from other forks must be compatible, credited in the module docstring and in the README's Credits section.
+- **Public repo:** don't put personal details, device addresses, MAC addresses or log extracts from a real install in code, tests or docs.
+
+## Build and test
+
+- Python 3.14. `pip install -r requirements_test.txt`, then `python -m pytest -q`. Lint: `ruff check .` and `ruff format --check .` (settings in `ruff.toml`, close to core's).
+- CI (`.github/workflows/ci.yml`) runs on every PR: `tests` (newest Home Assistant), `tests (oldest supported Home Assistant)`, `hassfest`, `hacs` and `lint`. Keep them green.
+- Scheduled workflows never change code; they open issues. `core-watch.yml` (weekly) compares the fork with each new stable core release against `.github/core-baseline.txt` and opens "Home Assistant X: review this fork". `beta-watch.yml` (Thursdays) runs the tests against the newest beta and opens "Home Assistant YYYY.M beta: check this fork before the release". After the fork is checked or updated for a new core version, update `.github/core-baseline.txt`.
+- `release-check.yml` runs when a release is published and fails if the tag doesn't match the version in `manifest.json`.
+
+## Cloud sessions (Claude Code on the web)
+
+- The repo may need attaching each session (`add_repo` with push access). Don't pre-check it with curl or `gh repo view`.
+- `gh pr create` fails (GraphQL is blocked). Open PRs with `gh api repos/petervk/iotawatt_ha/pulls -f title=... -f head=BRANCH -f base=main -f body=...`.
+- PRs are opened as Peter, so GitHub won't request his review. Assign them to him instead: `gh api -X POST repos/petervk/iotawatt_ha/issues/N/assignees -f 'assignees[]=petervk'`.
+- After pushing, check `gh api repos/petervk/iotawatt_ha/commits/BRANCH/check-runs` and fix failures before handing over.
+- Creating releases through the API is refused (403). Give Peter a prefilled link instead (`docs/RELEASING.md`).
+- Repository settings can't be read or written (403). Give Peter the click path instead.
+- Branch from `main`, and fetch and merge `main` before opening or updating a PR.
+
+## Code map (`custom_components/iotawatt/`)
+
+- `__init__.py` — setup and unload; runs the library check and unique-ID migration first.
+- `coordinator.py` — `IotawattUpdater`, the 30-second update, with one retry before sensors go unavailable.
+- `sensor.py` — sensor entities, `last_reset`, rejecting impossible readings.
+- `unique_id.py` — unique IDs: core's format for inputs, MAC plus name for outputs (the fork's main change).
+- `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
+- `missing.py` — keeps sensors that briefly vanish from the device's answer (stopgap for core).
+- `gentle.py` — gentler polling and refusing garbled answers (stopgap for the library).
+- `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
+- `compat.py` — detects an outdated `iotawattpy` left by older forks.
+- `config_flow.py` — setup, and asking for a new password (reauth).
+- `diagnostics.py` — the diagnostics download, without MAC addresses.
+- `const.py`, `manifest.json`, `translations/`.
+
+## Test-driven development
+
+Use for every feature and bug fix that can be tested automatically. Peter can't review the code line by line, so the tests are what prove a change works.
+
+- One slice at a time: one failing test, then just enough code to pass it.
+- Red must be an assertion failure for the expected reason, not an import error. In cloud sessions, push the test first (with stubs if needed), confirm CI fails, then push the fix.
+- Test behaviour through Home Assistant (`pytest-homeassistant`: config entries, entity registry, states, the real recorder where statistics matter), not internal details.
+- Expected values are literals or come from `docs/fixes.md`, never recomputed the way the code does it.
+- Fake only the device or the library's HTTP answers, not this integration's own classes.
+- Each fix in `docs/fixes.md` says how it is tested; keep that line true.
+
+## Docs and commits
+
+- When behaviour changes, update `README.md` and `docs/fixes.md` (and this file, if a rule or the code map changes) in the same PR.
+- A PR that changes what users get bumps `version` in `manifest.json`. Docs, CI and test-only PRs don't.
+- Plain-English commit messages: a short summary line, then what changed and why.
