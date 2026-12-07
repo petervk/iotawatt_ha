@@ -67,6 +67,19 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **How it is tested.** `tests/test_retry.py`: one failure is retried and gives fresh values; two failures make the sensors unavailable and the next good update restores them; a healthy update makes exactly one request.
 
+## Waiting longer while the IoTaWatt keeps failing
+
+> [!IMPORTANT]
+> **The numbers (3 failed updates in a row, 2 minutes at most) are guesses.** They were not measured on a device.
+
+**The problem (also in core).** Home Assistant asks again every 30 seconds however many updates in a row have failed. A device that is rebooting or on a very weak Wi-Fi signal gets a request, plus the retry above, twice a minute for as long as it is down.
+
+**What happens now.** After **3 failed updates in a row** the wait before the next update doubles: 60 seconds after the third failure, then 120 seconds, which is the longest. The first update that works puts it back to 30 seconds at once.
+
+**What changes for you.** Short dropouts (one or two failed updates) behave exactly as before. In a long outage the IoTaWatt is asked less often, and after it comes back the sensors can stay unavailable for up to 2 minutes (before: 30 seconds). Nothing is lost: the energy totals are filled in from the IoTaWatt's own log at the next good update, from the time of the last good one. Power readings during the outage are not recorded, with or without this change, because the IoTaWatt cannot give them afterwards.
+
+**How it is tested.** `tests/test_backoff.py`: the wait goes 30, 30, 60, 120, 120, 120 seconds over six failures; one good update goes back to 30 seconds; failures separated by good updates never slow polling.
+
 ## Asking for the new password
 
 Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).

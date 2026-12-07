@@ -31,6 +31,13 @@ REQUEST_REFRESH_DEFAULT_COOLDOWN = 5
 # (see docs/fixes.md). Seconds to wait before that second try.
 RETRY_DELAY = 2
 
+# Fork change: while the device keeps failing, wait longer between polls (see
+# docs/fixes.md). The normal wait, the number of failed polls in a row before
+# the wait grows, and the longest wait. These numbers are guesses.
+NORMAL_INTERVAL = timedelta(seconds=30)
+BACKOFF_AFTER = 3
+MAX_INTERVAL = timedelta(seconds=120)
+
 
 def _is_unauthorized(err: Exception) -> bool:
     """Return True if the IoTaWatt rejected the username or password."""
@@ -56,7 +63,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             logger=_LOGGER,
             config_entry=entry,
             name=entry.title,
-            update_interval=timedelta(seconds=30),
+            update_interval=NORMAL_INTERVAL,
             request_refresh_debouncer=Debouncer(
                 hass,
                 _LOGGER,
@@ -66,6 +73,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         )
 
         self._last_run: datetime | None = None
+        self._failures = 0
         self.missing = MissingSensorTracker()
 
     def update_last_run(self, last_run: datetime) -> None:
@@ -83,6 +91,23 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 
     @override
     async def _async_update_data(self) -> dict[str, dict[str, Sensor]]:
+        """Fetch sensors, waiting longer between polls while they keep failing."""
+        try:
+            data = await self._async_poll()
+        except UpdateFailed:
+            self._failures += 1
+            if self._failures >= BACKOFF_AFTER:
+                # 3rd failure: 60 s, 4th: 120 s, then 120 s until one works.
+                self.update_interval = min(
+                    NORMAL_INTERVAL * 2 ** (self._failures - BACKOFF_AFTER + 1),
+                    MAX_INTERVAL,
+                )
+            raise
+        self._failures = 0
+        self.update_interval = NORMAL_INTERVAL
+        return data
+
+    async def _async_poll(self) -> dict[str, dict[str, Sensor]]:
         """Fetch sensors from IoTaWatt device."""
         if self.api is None:
             # Fork change: gentler polling (see gentle.py and docs/fixes.md).
