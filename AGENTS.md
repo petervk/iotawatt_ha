@@ -21,7 +21,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 - Python 3.14. `pip install -r requirements_test.txt`, then `python -m pytest -q`. Lint: `ruff check .` and `ruff format --check .` (settings in `ruff.toml`, close to core's).
 - CI (`.github/workflows/ci.yml`) runs on every PR: `tests` (newest Home Assistant), `tests (oldest supported Home Assistant)`, `hassfest`, `hacs` and `lint`. Keep them green.
-- Scheduled workflows never change code; they open issues. `core-watch.yml` (weekly) compares the fork with each new stable core release against `.github/core-baseline.txt` and opens "Home Assistant X: review this fork". `beta-watch.yml` (Thursdays) runs the tests against the newest beta and opens "Home Assistant YYYY.M beta: check this fork before the release". After the fork is checked or updated for a new core version, update `.github/core-baseline.txt`.
+- Scheduled workflows never change code; they open issues. `core-watch.yml` (weekly) compares the fork with each new stable core release against `.github/core-baseline.txt` and opens "Home Assistant X: review this fork". `beta-watch.yml` (Thursdays) runs the tests against the newest beta and opens "Home Assistant YYYY.M beta: check this fork before the release", including any lines for that month under "Pending upstream changes" below. After the fork is checked or updated for a new core version, update `.github/core-baseline.txt`.
 - `release-check.yml` runs when a release is published and fails if the tag doesn't match the version in `manifest.json`.
 
 ## Cloud sessions (Claude Code on the web)
@@ -48,6 +48,12 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `config_flow.py` — setup, and asking for a new password (reauth).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.
 - `const.py`, `manifest.json`, `translations/`.
+
+## Pending upstream changes
+
+Planned work that waits for a Home Assistant release. Each line starts with the release month in square brackets. `beta-watch.yml` copies the lines for a beta's month into its issue, and opens that issue even if tests pass. When asked to prepare the fork for a release, do every line for that month. Delete the line once done.
+
+- [2027.1] **Drop `missing.py`.** Core PR #197169 (core issue #197159, closed by a core maintainer) makes core recreate an entity that vanished for one update, and the entity registry gives back its ID, name and history. Core declined delayed removal. Steps: (1) test against the 2027.1 beta that a one-update gap no longer loses the entity, its history or its name, for both inputs and outputs (the fork's outputs have unique IDs; confirm core's fix covers them); (2) if yes, delete `missing.py`, its tests and its use in the coordinator and sensor code; (3) remove the "briefly disappear" bullet in `README.md` and the matching section in `docs/fixes.md`, and drop `missing.py` from the code map above; (4) bump `version` in `manifest.json`, because users get a change; (5) raise `homeassistant` in `hacs.json` to 2027.1 only with Peter's OK, otherwise keep `missing.py` for older versions and only skip it on 2027.1 and newer. Until then **keep `missing.py`: 2026.12 and older still need it.** Peter retests on his own system once 2027.1 is out and he has updated.
 
 ## Test-driven development
 

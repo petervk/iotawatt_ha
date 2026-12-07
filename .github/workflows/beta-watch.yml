@@ -124,8 +124,14 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open an issue if attention is needed
-        if: steps.ver.outputs.active == 'true' && (steps.diff.outputs.changed != 'false' || steps.tests.outputs.result != 'passed')
+        if: steps.ver.outputs.active == 'true'
         run: |
+          # Planned work for this release month, from AGENTS.md ("Pending upstream changes").
+          grep -F "[${{ steps.ver.outputs.month }}]" AGENTS.md > pending.txt || true
+          if [ ! -s pending.txt ] && [ "${{ steps.diff.outputs.changed }}" = "false" ] && [ "${{ steps.tests.outputs.result }}" = "passed" ]; then
+            echo "Nothing needs attention."
+            exit 0
+          fi
           title="Home Assistant ${{ steps.ver.outputs.month }} beta: check this fork before the release"
           existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')
           if [ "$existing" != "0" ]; then
@@ -149,6 +155,12 @@ jobs:
             echo
             echo '</details>'
             echo
+            if [ -s pending.txt ]; then
+              echo "**Planned changes for this release** (from AGENTS.md, \"Pending upstream changes\"):"
+              echo
+              cat pending.txt
+              echo
+            fi
             echo "Next step: ask Claude to prepare the fork for Home Assistant ${{ steps.ver.outputs.month }}. Until that is merged and released, wait before updating Home Assistant to ${{ steps.ver.outputs.month }}."
             echo "Close this issue once the fork is ready; Core watch opens its own issue when the stable release is out."
           } > issue.md
