@@ -28,6 +28,10 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 - **Sensors that briefly disappear are kept.** If the IoTaWatt leaves a sensor out of one answer, the sensor shows *unavailable* instead of being deleted. It is removed only if it stays missing for about 5 minutes.
 - **One retry before sensors go unavailable.** If an update from the IoTaWatt fails, it is tried once more after 2 seconds, so one dropped request no longer makes every sensor unavailable for 30 seconds.
 
+## Other additions
+
+- **Diagnostics download.** On the IoTaWatt device page, **Download diagnostics** saves a file you can attach to a problem report. The address, username and password are removed, and the MAC address is not included. Adapted from [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt) (Apache-2.0).
+
 ## Installing
 
 Requires Home Assistant 2026.11 or newer.
@@ -60,7 +64,7 @@ If Home Assistant shows the repair notice "Outdated IoTaWatt library", see [Outd
 
 ## Reporting a problem
 
-Please report problems with this integration [here, using the issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not to Home Assistant or the IoTaWatt project. Include your versions and any IoTaWatt lines from the Home Assistant log.
+Please report problems with this integration [here, using the issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not to Home Assistant or the IoTaWatt project. Include your versions, any IoTaWatt lines from the Home Assistant log and, if you can, the diagnostics file (see above).
 
 ## Credits
 
