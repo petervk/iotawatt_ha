@@ -77,3 +77,23 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one.
 
+## Gentler polling (a stopgap until the library does it)
+
+> [!NOTE]
+> **This belongs in the [ha-iotawattpy](https://github.com/home-assistant-libs/iotawattpy) library**, which Home Assistant's built-in integration uses too, and it has been suggested there. If the library makes these changes, this fork drops its own copy: delete `custom_components/iotawatt/gentle.py`, its test, and the `build_api` call in `coordinator.py`.
+
+> [!IMPORTANT]
+> **The two numbers below (10 minutes, 0.2 seconds) are guesses.** They were not measured on a device. Whether this reduces crashes is not known yet.
+
+**The problem (also in core).** Every 30 seconds the library asks the IoTaWatt four or five things in a row. Two of them are lists that only change when you edit the IoTaWatt's setup: the status of its inputs and outputs, and the list of its series. The IoTaWatt runs on a small chip with little memory, and on one unstable device a third of the crashes that could be traced happened while it was answering that status request. Other projects that read the IoTaWatt (plugins for Gladys and Jeedom, a Python data library) read these lists rarely and space their requests out.
+
+The library also trusts the shape of every answer. One of those projects found that the IoTaWatt occasionally sends rows with the wrong number of values. If a row is too long, the values are still taken by position, so a shifted row could put values on the wrong sensors without any error.
+
+**What happens now.**
+- The two lists are read **every 10 minutes** instead of every 30 seconds. They are read sooner after a failed update, and at the next update after a list changed, so a one-off incomplete list is checked again straight away instead of being kept for 10 minutes. After you rename or add a channel or output on the IoTaWatt, it appears in Home Assistant within about 10 minutes.
+- Requests are spaced **at least 0.2 seconds apart**.
+- Every row of a query answer must have exactly one value per series asked for. A garbled row, or an error message in place of rows, makes the update fail like a dropped connection, so the retry above tries again (with fresh lists).
+
+**What changes for you.** Two requests fewer per update most of the time, and an update takes up to about a second longer. If the loaded library is older or different and lacks the methods this relies on, the integration polls exactly as before.
+
+**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds.

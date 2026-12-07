@@ -1,0 +1,195 @@
+"""Poll the IoTaWatt more gently and refuse garbled answers.
+
+THIS IS A STOPGAP. These changes belong in the ha-iotawattpy library and have
+been suggested there (see docs/fixes.md, "Gentler polling"). If the library
+makes the same changes, delete this module and the call to ``build_api`` in
+coordinator.py, and use the library as it is.
+
+The library asks the IoTaWatt four or five things on every 30-second update.
+Two of them are lists that only change when the owner edits the device's
+configuration: the status of inputs and outputs (``/status?inputs&outputs``,
+used here only for channel numbers and output names) and the list of series
+(``/query?show=series``). The IoTaWatt is an ESP8266 with little memory, and
+on one unstable device a third of its decoded crashes happened while it was
+answering that status request. This module:
+
+* re-reads the two lists every ``LIST_REFRESH`` instead of every update, and
+  sooner after a failed update, a refused query, or a list that just changed
+  (so a one-off incomplete list is checked again at the next update instead of
+  being kept for ten minutes);
+* leaves at least ``REQUEST_GAP`` seconds between two requests to the device;
+* checks that every row of a query answer has exactly one value per series
+  asked for. A short or long row would otherwise put values on the wrong
+  sensors, or fail with an unexpected error. Such an answer, or an error
+  message in place of rows, makes the update fail like a dropped connection
+  (and the coordinator tries once more).
+
+THE TWO NUMBERS BELOW ARE GUESSES. They were not measured on a device.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+import logging
+import math
+import time
+from typing import Any
+
+import httpx2
+
+_LOGGER = logging.getLogger(__name__)
+
+# How long the two lists are reused before they are read again.
+LIST_REFRESH = 600.0  # seconds
+# Smallest pause between the end of one request and the start of the next.
+REQUEST_GAP = 0.2  # seconds
+
+# Library methods this module relies on. An older or different library that
+# lacks any of them is used unchanged.
+_REQUIRED = (
+    "_getInputsandOutputs",
+    "_getQueryShowSeries",
+    "_getQuerySelectSeriesCurrent",
+    "_getQuerySelectSeriesIntegrate",
+)
+
+
+class GarbledAnswerError(httpx2.DecodingError):
+    """The IoTaWatt answered, but not with what was asked for."""
+
+
+def check_rows(values: Any, columns: int, url: str) -> None:
+    """Raise GarbledAnswerError unless ``values`` is a list of full rows.
+
+    An empty list is accepted: the library already treats it as "no new
+    data" and keeps the previous values.
+    """
+    if isinstance(values, dict) and "error" in values:
+        raise GarbledAnswerError(f"IoTaWatt refused the query: {values['error']}")
+    if not isinstance(values, list):
+        raise GarbledAnswerError(f"IoTaWatt query answer is not a list of rows: {url}")
+    for row in values:
+        if not isinstance(row, list) or len(row) != columns:
+            size = len(row) if isinstance(row, list) else "no"
+            raise GarbledAnswerError(
+                f"IoTaWatt query row has {size} values, expected {columns}"
+            )
+
+
+class _ListCache:
+    """One device answer that rarely changes, reused for a while."""
+
+    def __init__(self) -> None:
+        self.response: Any = None
+        self.content: bytes | None = None
+        self.read_at = -math.inf
+
+    def fresh(self, now: float) -> bool:
+        return self.response is not None and now - self.read_at < LIST_REFRESH
+
+    def store(self, response: Any, now: float) -> None:
+        content = response.content
+        if self.content is not None and content != self.content:
+            # Changed since last time: use it, but read it again at the next
+            # update, so a one-off incomplete answer is not kept.
+            _LOGGER.debug("IoTaWatt list changed; reading it again next update")
+            self.read_at = -math.inf
+        else:
+            self.read_at = now
+        self.response = response
+        self.content = content
+
+    def expire(self) -> None:
+        self.read_at = -math.inf
+
+
+class GentleMixin:
+    """Added in front of the library's Iotawatt class by ``build_api``."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._gentle_io = _ListCache()
+        self._gentle_series = _ListCache()
+        self._gentle_last_request = 0.0
+        self._gentle_lock = asyncio.Lock()
+        connection = getattr(self, "_connection", None)
+        if connection is None:
+            return
+        original_get = connection.get
+
+        async def paced_get(*get_args: Any, **get_kwargs: Any) -> Any:
+            async with self._gentle_lock:
+                wait = REQUEST_GAP - (time.monotonic() - self._gentle_last_request)
+                if wait > 0:
+                    await asyncio.sleep(wait)
+                try:
+                    return await original_get(*get_args, **get_kwargs)
+                finally:
+                    self._gentle_last_request = time.monotonic()
+
+        connection.get = paced_get
+
+    def expire_lists(self) -> None:
+        """Read both lists again at the next update (call after a failure)."""
+        self._gentle_io.expire()
+        self._gentle_series.expire()
+
+    async def _gentle_cached(
+        self, cache: _ListCache, fetch: Callable[[], Awaitable[Any]]
+    ) -> Any:
+        now = time.monotonic()
+        if cache.fresh(now):
+            return cache.response
+        response = await fetch()
+        cache.store(response, now)
+        if not cache.fresh(now):
+            # It changed: the other list probably did too. Read both again.
+            self.expire_lists()
+        return response
+
+    async def _getInputsandOutputs(self) -> Any:
+        return await self._gentle_cached(self._gentle_io, super()._getInputsandOutputs)
+
+    async def _getQueryShowSeries(self) -> Any:
+        return await self._gentle_cached(
+            self._gentle_series, super()._getQueryShowSeries
+        )
+
+    async def _getQuerySelectSeriesCurrent(
+        self, sensor_names: list[str], timespan: int
+    ) -> Any:
+        response = await super()._getQuerySelectSeriesCurrent(sensor_names, timespan)
+        self._gentle_check(response, len(sensor_names))
+        return response
+
+    async def _getQuerySelectSeriesIntegrate(
+        self, sensor_names: list[str], *args: Any, **kwargs: Any
+    ) -> Any:
+        response = await super()._getQuerySelectSeriesIntegrate(
+            sensor_names, *args, **kwargs
+        )
+        if response is not None:
+            # These queries start with a time column.
+            self._gentle_check(response, len(sensor_names) + 1)
+        return response
+
+    @staticmethod
+    def _gentle_check(response: Any, columns: int) -> None:
+        # After any failure the coordinator calls expire_lists, so a renamed
+        # or removed series (which makes the device refuse the query) is
+        # noticed at the next try.
+        check_rows(response.json(), columns, str(response.url))
+
+
+def build_api(api_class: type, *args: Any, **kwargs: Any) -> Any:
+    """Create the library's device object, with the gentler polling added.
+
+    Falls back to the plain class when the loaded library does not have the
+    methods this module relies on (for example the old kuralabs library).
+    """
+    if all(hasattr(api_class, name) for name in _REQUIRED):
+        gentle_class = type(f"Gentle{api_class.__name__}", (GentleMixin, api_class), {})
+        return gentle_class(*args, **kwargs)
+    _LOGGER.debug("IoTaWatt library lacks the expected methods; polling as before")
+    return api_class(*args, **kwargs)
