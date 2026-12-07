@@ -1,6 +1,6 @@
 # IoTaWatt for Home Assistant
 
-A custom version of the Home Assistant [IoTaWatt](https://iotawatt.com) integration. It gives **every** sensor a unique ID and a device, including outputs, which the built-in integration does not. It also includes a few fixes that make the energy statistics more reliable.
+An unofficial, personal fork of the Home Assistant [IoTaWatt](https://iotawatt.com) integration; it is not part of Home Assistant. It gives **every** sensor a unique ID and a device, including outputs, which the built-in integration does not. It also includes a few fixes that make the energy statistics more reliable.
 
 Apart from these changes it follows the built-in integration and uses the same library (`ha-iotawattpy`).
 
@@ -32,7 +32,7 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 
 Requires Home Assistant 2026.11 or newer.
 
-1. As an administrator, go to **Settings → Marketplace** and select **Add from link**.
+1. As an administrator, go to **Settings → Marketplace** (formerly HACS) and select **Add from link**.
 2. Enter `https://github.com/petervk/iotawatt_ha` and select **Add**. If asked for the type, choose *Integration*.
 3. Open **IoTaWatt (unique IDs + other fixes)** and select **Install**. This integration replaces the built-in IoTaWatt integration (it uses the same `iotawatt` domain), and Home Assistant asks you to confirm that.
 4. Restart Home Assistant when asked.
@@ -40,9 +40,15 @@ Requires Home Assistant 2026.11 or newer.
 
 Back up Home Assistant before installing or updating.
 
-**Already using the built-in integration?** Remove your existing IoTaWatt entry before installing. If you have a manual copy in `custom_components/iotawatt`, delete that folder first.
+**Already using the built-in integration?** You don't need to remove it. Your existing IoTaWatt entry carries over, and inputs keep their history. Outputs are added to the IoTaWatt device. If you have a manual copy in `custom_components/iotawatt`, delete that folder first.
 
 **Updating:** new versions appear as an update in Home Assistant. Each release's notes on the [Releases page](https://github.com/petervk/iotawatt_ha/releases) list the changes and the minimum Home Assistant version.
+
+## Going back to the built-in integration
+
+1. Go to **Settings → Marketplace**, open **IoTaWatt (unique IDs + other fixes)** and select **Remove**.
+2. Restart Home Assistant. The built-in IoTaWatt integration takes over your existing entry.
+3. Inputs keep their history. Outputs become unavailable; delete them under **Settings → Devices & services → Entities** once nothing uses them.
 
 ## Coming from `kuralabs/iotawatt_ha`
 
