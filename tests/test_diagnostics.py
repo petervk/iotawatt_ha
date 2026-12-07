@@ -1,0 +1,68 @@
+"""Tests for the diagnostics download."""
+
+from typing import Any
+from unittest.mock import patch
+
+from iotawattpy.sensor import Sensor
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.iotawatt.const import DOMAIN
+from custom_components.iotawatt.diagnostics import async_get_config_entry_diagnostics
+from homeassistant.core import HomeAssistant
+
+MAC = "AABBCCDDEEFF"
+
+
+class FakeApi:
+    """Stands in for the library."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self.sensors = {
+            "input_3": Sensor(
+                "3", "heat_pump", None, "Input", "Watts", 100.0, None, MAC
+            ),
+        }
+
+    async def connect(self) -> bool:
+        return True
+
+    async def update(self, lastUpdate=None) -> None:
+        return None
+
+    def getSensors(self) -> dict[str, Any]:
+        return {"sensors": self.sensors}
+
+
+async def test_diagnostics_redacts_and_lists_sensors(hass: HomeAssistant) -> None:
+    """Host and credentials are redacted; the MAC address is not included."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "192.168.1.50", "username": "admin", "password": "secret"},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", FakeApi):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert result["entry"]["data"] == {
+        "host": "**REDACTED**",
+        "username": "**REDACTED**",
+        "password": "**REDACTED**",
+    }
+    assert result["coordinator"]["last_update_success"] is True
+    assert result["sensors"] == [
+        {
+            "name": "heat_pump",
+            "type": "Input",
+            "channel": "3",
+            "unit": "Watts",
+            "value": 100.0,
+            "begin": None,
+            "held_while_missing": False,
+        }
+    ]
+    text = repr(result)
+    for secret in ("192.168.1.50", "admin", "secret", MAC):
+        assert secret not in text
