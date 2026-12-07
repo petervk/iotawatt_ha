@@ -4,6 +4,21 @@ An unofficial, personal fork of the Home Assistant [IoTaWatt](https://iotawatt.c
 
 Apart from these changes it follows the built-in integration and uses the same library (`ha-iotawattpy`).
 
+> [!NOTE]
+> The diagnostics download, the password prompt and the migration from other forks (all described below) were added after version 2.4.4 and arrive with the next release.
+
+## Why this one
+
+Several IoTaWatt integrations exist outside Home Assistant core. This one aims to be the built-in integration plus the smallest set of changes that make it dependable:
+
+- **It keeps up with Home Assistant.** Changes to the built-in integration are brought over (it currently matches Home Assistant 2026.12), so apart from the changes listed here it behaves like core. A weekly automated check flags new core changes and tests the fork against each Home Assistant beta before it is released.
+- **Its fixes target real IoTaWatt failures.** They come from tracing problems on a real, unstable IoTaWatt: impossible readings, dropped requests, sensors that briefly disappear and statistics that jumped after a restart. Each one is described in [docs/fixes.md](docs/fixes.md), including its limits.
+- **It is tested.** Every change runs an automated test suite on both the oldest and the newest supported Home Assistant, including a check that the energy statistics survive a restart.
+- **Switching to it keeps your history.** Installs from `kuralabs/iotawatt_ha`, `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` and `No-Signal/ha-iotawatt` are migrated automatically, so output sensors keep their entities and history. Each of those uses a different output ID, so without a migration every output would come back as a new entity.
+- **It does not ask more of the IoTaWatt.** It polls every 30 seconds like core. See [About IoTaWatt stability](#about-iotawatt-stability) for why.
+
+**What it does not have.** If you need lifetime energy sensors, second-by-second power, device status sensors or a different polling interval, [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt) or [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) offer some of these. For fast grid and solar surplus readings in automations, [`horizonteroot/ha-iotawatt-plus`](https://github.com/horizonteroot/ha-iotawatt-plus) is a separate integration that can run beside this one.
+
 ## Unique IDs for outputs
 
 The built-in integration gives unique IDs only to inputs. Without a unique ID, an output cannot be renamed, assigned to an area or managed in the UI ([core issue #87182](https://github.com/home-assistant/core/issues/87182)). This integration gives outputs a unique ID and attaches all sensors to the IoTaWatt device.
@@ -67,13 +82,23 @@ If Home Assistant shows the repair notice "Outdated IoTaWatt library", see [Outd
 
 Installs from `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` or `No-Signal/ha-iotawatt` are migrated automatically on first start: output sensors keep their entities and history. Extras those forks had (lifetime, live or status sensors) are not carried over. Back up first. See [docs/migrating-from-other-forks.md](docs/migrating-from-other-forks.md).
 
+`horizonteroot/ha-iotawatt-plus` is a separate integration, not a fork, so there is nothing to migrate: it can stay installed beside this one.
+
+## About IoTaWatt stability
+
+The IoTaWatt runs on a small chip (an ESP8266) with little free memory, and it answers one request at a time. Some units crash and restart often: one unit studied while building these fixes restarted about once an hour, and about a third of its crashes happened while it was answering Home Assistant's regular update. Around a crash it can drop requests or send impossible numbers.
+
+This integration keeps that bad data out of Home Assistant, but it cannot stop the device from crashing. That is also why it does not poll faster or read extra pages from the device: every request uses the IoTaWatt's memory.
+
+If your sensors often go unavailable, check the IoTaWatt's own **Status** page. If its running time keeps going back to a few minutes, the device is restarting, and the cause is on the IoTaWatt side rather than in Home Assistant.
+
 ## Reporting a problem
 
 Please report problems with this integration [here, using the issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not to Home Assistant or the IoTaWatt project. Include your versions, any IoTaWatt lines from the Home Assistant log and, if you can, the diagnostics file (see above).
 
 ## Credits
 
-This integration is derived from the Home Assistant core IoTaWatt integration by Greg Diehl, Stefan Agner, Jean-Yves Avenard and Charles Garwood. The unique ID change for outputs comes from the [`kuralabs/iotawatt_ha`](https://github.com/kuralabs/iotawatt_ha) fork. An older version is at [`gtdiehl/iotawatt_ha`](https://github.com/gtdiehl/iotawatt_ha).
+This integration is derived from the Home Assistant core IoTaWatt integration by Greg Diehl, Stefan Agner, Jean-Yves Avenard and Charles Garwood. The unique ID change for outputs comes from the [`kuralabs/iotawatt_ha`](https://github.com/kuralabs/iotawatt_ha) fork. The password prompt is adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) and the diagnostics download from [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt), both Apache-2.0. An older version is at [`gtdiehl/iotawatt_ha`](https://github.com/gtdiehl/iotawatt_ha).
 
 ## License
 
