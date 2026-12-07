@@ -19,6 +19,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS
+from .gentle import build_api
 from .missing import MissingSensorTracker
 
 _LOGGER = logging.getLogger(__name__)
@@ -75,11 +76,19 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         if self._last_run is None or last_run > self._last_run:
             self._last_run = last_run
 
+    def _expire_lists(self) -> None:
+        """Make the gentler polling read the device's lists again."""
+        if (expire := getattr(self.api, "expire_lists", None)) is not None:
+            expire()
+
     @override
     async def _async_update_data(self) -> dict[str, dict[str, Sensor]]:
         """Fetch sensors from IoTaWatt device."""
         if self.api is None:
-            api = Iotawatt(
+            # Fork change: gentler polling (see gentle.py and docs/fixes.md).
+            # If the library adopts it, go back to calling Iotawatt directly.
+            api = build_api(
+                Iotawatt,
                 self.config_entry.title,
                 self.config_entry.data[CONF_HOST],
                 httpx_client.get_async_client(self.hass),
@@ -104,6 +113,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             await self.api.update(lastUpdate=self._last_run)
         except CONNECTION_ERRORS as err:
             _LOGGER.debug("IoTaWatt request failed, trying once more: %r", err)
+            self._expire_lists()
             await asyncio.sleep(RETRY_DELAY)
             if _is_unauthorized(err):
                 # Fork change: check the credentials again before asking the
@@ -119,6 +129,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             try:
                 await self.api.update(lastUpdate=self._last_run)
             except CONNECTION_ERRORS as retry_err:
+                self._expire_lists()
                 if _is_unauthorized(retry_err):
                     self.api = None
                     raise ConfigEntryAuthFailed("Authentication error") from retry_err
