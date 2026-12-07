@@ -1,5 +1,8 @@
 {
   "config": {
+    "abort": {
+      "reauth_successful": "Re-authentication was successful"
+    },
     "error": {
       "cannot_connect": "Failed to connect",
       "invalid_auth": "Invalid authentication",
@@ -12,6 +15,14 @@
           "username": "Username"
         },
         "description": "The IoTawatt device requires authentication. Please enter the username and password and select the Submit button."
+      },
+      "reauth_confirm": {
+        "title": "Authentication failed",
+        "description": "The IoTaWatt at {host} rejected the stored username or password. Please enter the current ones.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
       },
       "user": {
         "data": {

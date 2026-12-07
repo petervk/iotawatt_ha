@@ -66,3 +66,14 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 **What changes for you.** An update is 4 to 5 small requests to the IoTaWatt. When one of them fails, the whole update is repeated once, so the IoTaWatt gets those few requests a second time; when everything works, nothing changes. A failed update now takes about 2 seconds longer before the sensors go unavailable. Recovered retries are logged at debug level only; enable debug logging for `custom_components.iotawatt` to see them.
 
 **How it is tested.** `tests/test_retry.py`: one failure is retried and gives fresh values; two failures make the sensors unavailable and the next good update restores them; a healthy update makes exactly one request.
+
+## Asking for the new password
+
+Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).
+
+**The problem.** If authentication is turned on in the IoTaWatt and its password is changed, the built-in integration keeps sending the old one. Every update fails, the sensors stay unavailable, and the only way out is to remove the integration and add it again.
+
+**What happens now.** When the IoTaWatt rejects the username or password, the integration checks once more by logging in again (so a single stray rejection does not interrupt anything). If that is rejected too, polling stops and Home Assistant shows a **Re-authenticate** notice under **Settings → Devices & services**. Entering the current username and password saves them and restarts the integration; the sensors and their history are unchanged. The same notice appears if the password was already wrong when Home Assistant started.
+
+**How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one.
+

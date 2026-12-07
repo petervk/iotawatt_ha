@@ -5,12 +5,14 @@ from datetime import datetime, timedelta
 import logging
 from typing import override
 
+import httpx2
 from iotawattpy.iotawatt import Iotawatt
 from iotawattpy.sensor import Sensor
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import httpx_client
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -27,6 +29,15 @@ REQUEST_REFRESH_DEFAULT_COOLDOWN = 5
 # Fork change: a failed request is tried once more before the poll fails
 # (see docs/fixes.md). Seconds to wait before that second try.
 RETRY_DELAY = 2
+
+
+def _is_unauthorized(err: Exception) -> bool:
+    """Return True if the IoTaWatt rejected the username or password."""
+    return (
+        isinstance(err, httpx2.HTTPStatusError)
+        and err.response.status_code == httpx2.codes.UNAUTHORIZED
+    )
+
 
 type IotawattConfigEntry = ConfigEntry[IotawattUpdater]
 
@@ -83,7 +94,9 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 raise UpdateFailed("Connection failed") from err
 
             if not is_authenticated:
-                raise UpdateFailed("Authentication error")
+                # Fork change: ask the user for the new password (see
+                # docs/fixes.md). Core raises UpdateFailed and keeps failing.
+                raise ConfigEntryAuthFailed("Authentication error")
 
             self.api = api
 
@@ -92,9 +105,23 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         except CONNECTION_ERRORS as err:
             _LOGGER.debug("IoTaWatt request failed, trying once more: %r", err)
             await asyncio.sleep(RETRY_DELAY)
+            if _is_unauthorized(err):
+                # Fork change: check the credentials again before asking the
+                # user for a new password, so one stray rejection does not
+                # interrupt polling.
+                try:
+                    is_authenticated = await self.api.connect()
+                except CONNECTION_ERRORS as conn_err:
+                    raise UpdateFailed("Connection failed") from conn_err
+                if not is_authenticated:
+                    self.api = None
+                    raise ConfigEntryAuthFailed("Authentication error") from err
             try:
                 await self.api.update(lastUpdate=self._last_run)
             except CONNECTION_ERRORS as retry_err:
+                if _is_unauthorized(retry_err):
+                    self.api = None
+                    raise ConfigEntryAuthFailed("Authentication error") from retry_err
                 raise UpdateFailed("Connection failed") from retry_err
         self._last_run = None
         data = filter_sensors(self.api.getSensors())
