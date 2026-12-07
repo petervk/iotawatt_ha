@@ -63,6 +63,10 @@ Installs that started from the `kuralabs/iotawatt_ha` 1.0.0 fork are migrated au
 
 If Home Assistant shows the repair notice "Outdated IoTaWatt library", see [Outdated library](docs/migrating-from-kuralabs.md#outdated-library) in the migration guide. It is harmless, and nothing needs to be done urgently.
 
+## Coming from another fork
+
+Installs from `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` or `No-Signal/ha-iotawatt` are migrated automatically on first start: output sensors keep their entities and history. Extras those forks had (lifetime, live or status sensors) are not carried over. Back up first. See [docs/migrating-from-other-forks.md](docs/migrating-from-other-forks.md).
+
 ## Reporting a problem
 
 Please report problems with this integration [here, using the issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not to Home Assistant or the IoTaWatt project. Include your versions, any IoTaWatt lines from the Home Assistant log and, if you can, the diagnostics file (see above).
