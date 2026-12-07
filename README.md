@@ -4,9 +4,6 @@ An unofficial, personal fork of the Home Assistant [IoTaWatt](https://iotawatt.c
 
 Apart from these changes it follows the built-in integration and uses the same library (`ha-iotawattpy`).
 
-> [!NOTE]
-> The diagnostics download, the password prompt and the migration from other forks (all described below) were added after version 2.4.4 and arrive with the next release.
-
 ## Why this one
 
 Several IoTaWatt integrations exist outside Home Assistant core. This one aims to be the built-in integration plus the smallest set of changes that make it dependable:
