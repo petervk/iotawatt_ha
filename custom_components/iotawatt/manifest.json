@@ -1,7 +1,7 @@
 {
   "domain": "iotawatt",
   "name": "IoTaWatt",
-  "codeowners": ["@petervk", "@gtdiehl", "@jyavenard", "@agners"],
+  "codeowners": ["@petervk"],
   "config_flow": true,
   "documentation": "https://github.com/petervk/iotawatt_ha",
   "integration_type": "device",
