@@ -1,0 +1,18 @@
+IoTaWatt for Home Assistant (fork)
+Copyright (C) 2026 petervk
+
+This product includes software derived from:
+- Home Assistant core, IoTaWatt integration
+  (Greg Diehl, Stefan Agner, Jean-Yves Avenard, Charles Garwood and
+  other Home Assistant contributors), Apache License 2.0
+- kuralabs/iotawatt_ha
+  (commits by Carlos Jenkins; its LICENSE names KuraLabs S.R.L. as
+  copyright holder, 2017-2019), Apache License 2.0
+- darek-margas/iotawatt_ha and No-Signal/ha-iotawatt
+  (password prompt and diagnostics, adapted), Apache License 2.0
+
+The integration uses the ha-iotawattpy library (Greg Diehl, Stefan Agner)
+as a separate dependency; it is not included here.
+
+Files changed from the originals are marked with "Fork change"
+comments. The full licence is in LICENSE.
