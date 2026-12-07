@@ -1,6 +1,7 @@
 # Runs on every pull request and every push to main.
-# - tests: the pytest suite on Python 3.14 against the newest Home Assistant
-#   that pytest-homeassistant supports.
+# - tests: the pytest suite on Python 3.14, twice: against the newest Home
+#   Assistant release, and against the oldest one this fork supports (the
+#   "homeassistant" version in hacs.json).
 # - hassfest: Home Assistant's own validation of a custom integration
 #   (manifest, translations, imports).
 # - hacs: HACS repository validation (hacs.json, structure, topics).
@@ -17,6 +18,7 @@ permissions:
   contents: read
 
 jobs:
+  # The job name "tests" is a required check on main; keep it.
   tests:
     runs-on: ubuntu-latest
     steps:
@@ -26,6 +28,26 @@ jobs:
           python-version: "3.14"
       - name: Install test requirements
         run: pip install -r requirements_test.txt
+      - name: Show versions
+        run: |
+          python --version
+          python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+          pip list 2>/dev/null | grep -i iotawatt
+      - name: Run tests
+        run: python -m pytest -q -p no:cacheprovider
+
+  tests-oldest:
+    name: tests (oldest supported Home Assistant)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install test requirements
+        run: pip install -r requirements_test.txt
+      - name: Use the oldest supported Home Assistant
+        run: pip install "pytest-homeassistant==$(jq -r '.homeassistant' hacs.json)"
       - name: Show versions
         run: |
           python --version
