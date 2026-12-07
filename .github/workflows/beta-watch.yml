@@ -1,0 +1,155 @@
+# Weekly check of this fork against the next Home Assistant release, while it
+# is still in beta.
+#
+# Home Assistant publishes a beta about a week before each monthly release,
+# and pytest-homeassistant is published for each beta. This runs the fork's
+# tests against the newest beta on GitHub, with simulated IoTaWatt data, so no
+# beta Home Assistant and no device are needed. If the tests fail, or core's
+# iotawatt integration changed since the baseline, it opens one issue per
+# release month, so a fix can be ready before the release is out.
+#
+# It does nothing when there is no beta newer than the newest stable release.
+# It never changes code.
+name: Beta watch
+
+on:
+  schedule:
+    - cron: "41 13 * * 4" # Thursdays 13:41 UTC; betas usually appear on Wednesdays
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Test only: check this Home Assistant version instead of the newest beta (e.g. 2026.12.0b7). Leave empty normally."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Find the newest Home Assistant beta
+        id: ver
+        env:
+          FORCE_VERSION: ${{ inputs.version }}
+        run: |
+          # pytest-homeassistant has the same version numbers as Home Assistant.
+          pip install -q packaging
+          python - > versions.txt <<'PY'
+          import json, urllib.request
+          from packaging.version import Version
+          data = json.load(urllib.request.urlopen("https://pypi.org/pypi/pytest-homeassistant/json"))
+          versions = sorted((Version(v) for v in data["releases"]), reverse=True)
+          newest = versions[0]
+          stable = next(v for v in versions if not v.is_prerelease)
+          print(newest, stable)
+          PY
+          read newest stable < versions.txt
+          if [ -n "$FORCE_VERSION" ]; then
+            newest="$FORCE_VERSION"
+            stable="(skipped: version given by hand)"
+          fi
+          echo "beta=$newest" >> "$GITHUB_OUTPUT"
+          # The release month, e.g. 2027.1, used to open one issue per release.
+          echo "month=$(echo "$newest" | cut -d. -f1-2)" >> "$GITHUB_OUTPUT"
+          if [ "$newest" = "$stable" ]; then
+            echo "active=false" >> "$GITHUB_OUTPUT"
+            echo "No beta newer than $stable. Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "active=true" >> "$GITHUB_OUTPUT"
+            echo "Beta $newest (newest stable $stable)." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: List changes in core's iotawatt integration
+        id: diff
+        if: steps.ver.outputs.active == 'true'
+        run: |
+          base=$(tr -d '[:space:]' < .github/core-baseline.txt)
+          list() {
+            gh api "repos/home-assistant/core/contents/homeassistant/components/iotawatt?ref=$1" \
+              --jq '.[] | "\(.path) \(.sha)"' | sort
+          }
+          if ! list "$base" > base.txt || ! list "${{ steps.ver.outputs.beta }}" > beta.txt; then
+            echo "changed=unknown" >> "$GITHUB_OUTPUT"
+            echo "Could not compare core's files (GitHub API error); compare by hand." | tee changes.txt
+          elif diff -q base.txt beta.txt > /dev/null; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No files changed in core's iotawatt integration since $base." | tee changes.txt
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "Files in core's iotawatt integration that differ between"
+              echo "$base and ${{ steps.ver.outputs.beta }} (added, removed or changed):"
+              diff base.txt beta.txt | grep '^[<>]' | awk '{print $2}' | sort -u | sed 's/^/- /'
+              echo
+              echo "Compare: https://github.com/home-assistant/core/compare/$base...${{ steps.ver.outputs.beta }}"
+            } | tee changes.txt
+          fi
+          cat changes.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the tests against the beta
+        id: tests
+        if: steps.ver.outputs.active == 'true'
+        run: |
+          set +e
+          # --pre only for Home Assistant itself; the library stays on a stable release.
+          pip install --pre "pytest-homeassistant==${{ steps.ver.outputs.beta }}" > install.log 2>&1 \
+            && pip install "$(jq -r '.requirements[0]' custom_components/iotawatt/manifest.json)" >> install.log 2>&1
+          if [ $? -ne 0 ]; then
+            echo "result=install_failed" >> "$GITHUB_OUTPUT"
+            tail -n 30 install.log > tests.txt
+            exit 0
+          fi
+          python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+          python -m pytest -q -p no:cacheprovider > tests.txt 2>&1
+          if [ $? -eq 0 ]; then
+            echo "result=passed" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+          fi
+          tail -n 40 tests.txt
+          {
+            echo
+            echo "Tests: $(tail -n 1 tests.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open an issue if attention is needed
+        if: steps.ver.outputs.active == 'true' && (steps.diff.outputs.changed != 'false' || steps.tests.outputs.result != 'passed')
+        run: |
+          title="Home Assistant ${{ steps.ver.outputs.month }} beta: check this fork before the release"
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')
+          if [ "$existing" != "0" ]; then
+            echo "An issue for the ${{ steps.ver.outputs.month }} beta is already open."
+            exit 0
+          fi
+          {
+            echo "Automatic weekly check against the Home Assistant beta. Home Assistant on your own system does not need to change."
+            echo
+            echo "- Beta tested: ${{ steps.ver.outputs.beta }}"
+            echo "- Baseline: $(tr -d '[:space:]' < .github/core-baseline.txt)"
+            echo "- Test result: ${{ steps.tests.outputs.result }}"
+            echo
+            cat changes.txt
+            echo
+            echo '<details><summary>Test output (last lines)</summary>'
+            echo
+            echo '```'
+            tail -n 40 tests.txt
+            echo '```'
+            echo
+            echo '</details>'
+            echo
+            echo "Next step: ask Claude to prepare the fork for Home Assistant ${{ steps.ver.outputs.month }}. Until that is merged and released, wait before updating Home Assistant to ${{ steps.ver.outputs.month }}."
+            echo "Close this issue once the fork is ready; Core watch opens its own issue when the stable release is out."
+          } > issue.md
+          gh issue create --title "$title" --body-file issue.md
