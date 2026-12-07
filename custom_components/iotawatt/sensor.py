@@ -184,7 +184,7 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
         )
         self.entity_description = entity_description
         self._last_rejection_warning: float | None = None
-        self._last_good_reset: datetime | None = None
+        self._update_last_reset()
 
     @property
     def _sensor_data(self) -> Sensor:
@@ -214,32 +214,22 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
                 self.hass.async_create_task(self.async_remove())
             return
 
+        self._update_last_reset()
         super()._handle_coordinator_update()
 
-    @property
-    @override
-    def last_reset(self) -> datetime | None:
-        """Return when the integrated energy counter last reset.
-
-        Derived from the coordinator data every time the state is written, so
-        the very first state after Home Assistant starts already carries it.
-        Core only stored it from the first coordinator update onwards, which
-        left the first state without it. Home Assistant's long-term statistics
-        then treat the next state, which has it, as a counter reset and add the
-        sensor's whole value to the statistics sum.
-        """
-        if self.state_class != SensorStateClass.TOTAL:
-            return None
-        if not (begin := self._sensor_data.getBegin()):
-            return None
-        # An impossible reset time is not passed on (see ``limits.py``): a
-        # reset time that changes makes the statistics add the sensor's whole
-        # value. The last good one is reported instead; the reading itself is
-        # rejected in ``native_value``.
-        if (reset := self._plausible_reset(begin)) is None:
-            return self._last_good_reset
-        self._last_good_reset = reset
-        return reset
+    def _update_last_reset(self) -> None:
+        """Set last_reset from the start of the IoTaWatt query period."""
+        # Fork change: only for sensors with state class total (Home Assistant
+        # refuses last_reset on any other), and an impossible reset time is not
+        # passed on (see ``limits.py``): a reset time that changes makes the
+        # statistics add the sensor's whole value. The last good one is kept;
+        # the reading itself is rejected in ``native_value``.
+        if (
+            self.state_class == SensorStateClass.TOTAL
+            and (begin := self._sensor_data.getBegin())
+            and (last_reset := self._plausible_reset(begin))
+        ):
+            self._attr_last_reset = last_reset
 
     @staticmethod
     def _plausible_reset(begin: object) -> datetime | None:

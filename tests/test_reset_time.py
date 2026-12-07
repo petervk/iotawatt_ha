@@ -90,12 +90,14 @@ def test_last_good_reset_time_is_kept_and_the_sensor_recovers(
     assert entity.last_reset == datetime(2026, 11, 10, 0, 0)
 
     data.setBegin("1970-01-01T00:00:00")
+    entity._update_last_reset()  # what each coordinator update does
     assert entity.native_value is None
     assert entity.last_reset == datetime(2026, 11, 10, 0, 0)
     assert "reset time" in caplog.text
     assert "solar" in caplog.text
 
     data.setBegin(MIDNIGHT)
+    entity._update_last_reset()
     assert entity.native_value == 1234.0
     assert entity.last_reset == datetime(2026, 11, 10, 0, 0)
 
@@ -106,6 +108,7 @@ def test_midnight_rollover_is_still_followed() -> None:
     assert entity.last_reset == datetime(2026, 11, 9, 0, 0)
 
     data.setBegin(MIDNIGHT)
+    entity._update_last_reset()  # what each coordinator update does
 
     assert entity.native_value == 1234.0
     assert entity.last_reset == datetime(2026, 11, 10, 0, 0)
