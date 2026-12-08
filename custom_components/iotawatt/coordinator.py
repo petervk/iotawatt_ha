@@ -51,7 +51,13 @@ type IotawattConfigEntry = ConfigEntry[IotawattUpdater]
 
 
 class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
-    """Class to manage fetching update data from the IoTaWatt Energy Device."""
+    """Class to manage fetching update data from the IoTaWatt Energy Device.
+
+    Fork changes compared with Home Assistant core (details in docs/fixes.md):
+    gentler polling (``gentle.py``), one retry per poll, longer waits while the
+    device keeps failing, a password prompt (reauth) on rejected credentials,
+    and holding sensors that briefly vanish (``missing.py``).
+    """
 
     api: Iotawatt | None = None
     config_entry: IotawattConfigEntry
