@@ -86,9 +86,11 @@ class _ListCache:
         self.read_at = -math.inf
 
     def fresh(self, now: float) -> bool:
+        """Return True if the stored answer is recent enough to reuse."""
         return self.response is not None and now - self.read_at < LIST_REFRESH
 
     def store(self, response: Any, now: float) -> None:
+        """Keep a new answer; if it differs from the last one, read it again soon."""
         content = response.content
         if self.content is not None and content != self.content:
             # Changed since last time: use it, but read it again at the next
@@ -101,6 +103,7 @@ class _ListCache:
         self.content = content
 
     def expire(self) -> None:
+        """Make the next request read the list from the device again."""
         self.read_at = -math.inf
 
 
@@ -108,6 +111,7 @@ class GentleMixin:
     """Added in front of the library's Iotawatt class by ``build_api``."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Set up the list caches and pace every request the library makes."""
         super().__init__(*args, **kwargs)
         self._gentle_io = _ListCache()
         self._gentle_series = _ListCache()
@@ -116,6 +120,8 @@ class GentleMixin:
         connection = getattr(self, "_connection", None)
         if connection is None:
             return
+        # The library sends every request through ``connection.get``; wrapping
+        # it here spaces them out without touching the library's code.
         original_get = connection.get
 
         async def paced_get(*get_args: Any, **get_kwargs: Any) -> Any:
@@ -138,6 +144,7 @@ class GentleMixin:
     async def _gentle_cached(
         self, cache: _ListCache, fetch: Callable[[], Awaitable[Any]]
     ) -> Any:
+        """Return the cached answer if fresh, otherwise ask the device."""
         now = time.monotonic()
         if cache.fresh(now):
             return cache.response
@@ -148,10 +155,14 @@ class GentleMixin:
             self.expire_lists()
         return response
 
+    # The next four methods override the library's methods of the same name
+    # (hence the library's camelCase). Each calls ``super()`` for the real work.
     async def _getInputsandOutputs(self) -> Any:
+        """Read the input and output list, at most once per ``LIST_REFRESH``."""
         return await self._gentle_cached(self._gentle_io, super()._getInputsandOutputs)
 
     async def _getQueryShowSeries(self) -> Any:
+        """Read the list of series, at most once per ``LIST_REFRESH``."""
         return await self._gentle_cached(
             self._gentle_series, super()._getQueryShowSeries
         )
@@ -159,6 +170,7 @@ class GentleMixin:
     async def _getQuerySelectSeriesCurrent(
         self, sensor_names: list[str], timespan: int
     ) -> Any:
+        """Query current values and refuse an answer with wrong-length rows."""
         response = await super()._getQuerySelectSeriesCurrent(sensor_names, timespan)
         self._gentle_check(response, len(sensor_names))
         return response
@@ -166,6 +178,7 @@ class GentleMixin:
     async def _getQuerySelectSeriesIntegrate(
         self, sensor_names: list[str], *args: Any, **kwargs: Any
     ) -> Any:
+        """Query energy totals and refuse an answer with wrong-length rows."""
         response = await super()._getQuerySelectSeriesIntegrate(
             sensor_names, *args, **kwargs
         )
@@ -176,6 +189,7 @@ class GentleMixin:
 
     @staticmethod
     def _gentle_check(response: Any, columns: int) -> None:
+        """Raise GarbledAnswerError if the answer's rows do not fit the query."""
         # After any failure the coordinator calls expire_lists, so a renamed
         # or removed series (which makes the device refuse the query) is
         # noticed at the next try.

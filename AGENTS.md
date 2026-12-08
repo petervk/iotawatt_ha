@@ -86,4 +86,5 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 
 - When behaviour changes, update `README.md` and `docs/fixes.md` (and this file, if a rule or the code map changes) in the same PR.
 - A PR that changes what users get bumps `version` in `manifest.json`. Docs, CI and test-only PRs don't.
+- Comments and docstrings: PEP 257 docstrings on every public module, class and function (ruff's `D` rules enforce it, as in core). Code the fork shares with core keeps core's wording; mark fork differences with a short `# Fork change:` comment that points to `docs/fixes.md`. Fork-only modules explain at the top what they do, why, and when to delete them. Say plainly when a number is a guess.
 - Plain-English commit messages: a short summary line, then what changed and why.

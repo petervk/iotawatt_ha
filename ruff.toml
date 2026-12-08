@@ -9,6 +9,7 @@ select = [
     "ASYNC",  # blocking calls in async code
     "B",      # bugbear
     "C4",     # comprehensions
+    "D",      # docstrings (PEP 257, as in core)
     "E",      # pycodestyle errors
     "F",      # pyflakes
     "G",      # logging format
@@ -24,7 +25,19 @@ select = [
 ]
 ignore = [
     "E501",  # line length is left to the formatter
+    "D202",  # core ignores these too: blank line after a docstring is allowed
+    "D203",
+    "D213",
+    "D406",
+    "D407",
+    "D413",
 ]
+
+[lint.pydocstyle]
+convention = "pep257"
+
+[lint.per-file-ignores]
+"tests/*" = ["D"]  # test names say what they check
 
 [lint.isort]
 # Same layout as core: homeassistant is first-party, sorted with the custom
