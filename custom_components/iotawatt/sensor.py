@@ -48,7 +48,7 @@ REJECTION_WARNING_INTERVAL = 3600
 class IotaWattSensorEntityDescription(SensorEntityDescription):
     """Class describing IotaWatt sensor entities."""
 
-    value: Callable | None = None
+    value: Callable[[float], StateType] | None = None
 
 
 ENTITY_DESCRIPTION_KEY_MAP: dict[str, IotaWattSensorEntityDescription] = {
@@ -281,7 +281,7 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
             self._warn_rejected("reset time", begin)
             return None
 
-        if func := self.entity_description.value:
+        if raw is not None and (func := self.entity_description.value):
             return func(raw)
 
         return raw
