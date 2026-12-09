@@ -96,6 +96,10 @@ If your sensors often go unavailable, check the IoTaWatt's own **Status** page. 
 
 Please report problems with this integration [here, using the issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not to Home Assistant or the IoTaWatt project. Include your versions, any IoTaWatt lines from the Home Assistant log and, if you can, the diagnostics file (see above).
 
+## Supporting the project
+
+The integration is free. If it saves you time, you can [sponsor the maintainer on GitHub](https://github.com/sponsors/petervk). It is optional and changes nothing in the integration.
+
 ## Credits
 
 This integration is derived from the Home Assistant core IoTaWatt integration by Greg Diehl, Stefan Agner, Jean-Yves Avenard and Charles Garwood. The unique ID change for outputs comes from the [`kuralabs/iotawatt_ha`](https://github.com/kuralabs/iotawatt_ha) fork (commits by Carlos Jenkins; its `LICENSE` names KuraLabs S.R.L. as copyright holder). The password prompt is adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) and the diagnostics download from [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt), both Apache-2.0. An older version is at [`gtdiehl/iotawatt_ha`](https://github.com/gtdiehl/iotawatt_ha).
