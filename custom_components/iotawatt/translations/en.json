@@ -39,5 +39,32 @@
       "title": "Outdated IoTaWatt library",
       "description": "An old copy of the IoTaWatt library (the `iotawattpy` package installed by the original `kuralabs/iotawatt_ha` integration) is loaded instead of `ha-iotawattpy`. The integration is working around it, so nothing needs to be done urgently. To remove the old package, see the \"Outdated library\" section of the migration guide: {readme_url}"
     }
+  },
+  "entity": {
+    "sensor": {
+      "last_restart": {
+        "name": "Last restart"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "wifi_signal": {
+        "name": "Wi-Fi signal"
+      },
+      "free_memory": {
+        "name": "Free memory"
+      },
+      "datalog_delay": {
+        "name": "Datalog delay"
+      },
+      "line_frequency": {
+        "name": "Line frequency"
+      }
+    },
+    "binary_sensor": {
+      "clock_battery_low": {
+        "name": "Clock battery low"
+      }
+    }
   }
 }

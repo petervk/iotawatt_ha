@@ -110,3 +110,29 @@ The library also trusts the shape of every answer. One of those projects found t
 **What changes for you.** Two requests fewer per update most of the time, and an update takes up to about a second longer. If the loaded library is older or different and lacks the methods this relies on, the integration polls exactly as before.
 
 **How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds.
+
+## Device diagnostic sensors (an addition, not a fix)
+
+This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link is visible in Home Assistant without opening the device's own pages. Code: `device_status.py`, `diagnostic_entities.py`, `binary_sensor.py`; the core-derived `sensor.py` only has one added call.
+
+**Sensors** (category *Diagnostic*, on the IoTaWatt's device page):
+
+| Sensor | Meaning | Enabled by default |
+| --- | --- | --- |
+| Last restart | When the device last started. It changes only when the IoTaWatt restarts, so its history is a restart log. | yes |
+| Wi-Fi signal | Signal strength in dBm (closer to 0 is better; about -70 or lower is weak). | yes |
+| Free memory | The device's free working memory in bytes (the `stack` value of its status page). A falling trend before a restart points to a memory problem. | yes |
+| Datalog delay | Seconds since the device last wrote to its one-minute log. Normally under about 70. Much higher means the log has stalled. | yes |
+| Clock battery low | On if the device's clock backup battery is low. | yes |
+| Uptime | Time since the last start. | no (same information as Last restart) |
+| Line frequency | Mains frequency measured by the device. | no |
+
+The firmware version is shown as the device's software version.
+
+**Cost on the device.** One request every 5 minutes (`/status?stats=yes&wifi=yes&datalogs=yes`), separate from the 30-second power poll. The answer is a few hundred bytes. The request is skipped while the power poll is failing, so a struggling device is not asked for more, and it is never retried. If it fails, the diagnostic sensors show *unavailable* and the power sensors are not affected. The 5 minutes is a guess.
+
+**What it cannot show.** The *reason* for a restart. The device only records that in its message log (`iotamsgs.txt`), which this integration never reads because a large read can crash the device.
+
+**Notes.** The status keys were read from a real IoTaWatt on firmware 02_08_03; other firmware versions may differ, and a missing or impossible value (for example a clock that has not found the time yet) shows as *unknown*. The sensors need the library's connection object; with a library that lacks it, they are simply not created.
+
+**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, and nonsense values.
