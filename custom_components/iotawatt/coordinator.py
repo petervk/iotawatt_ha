@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime, timedelta
 import logging
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import httpx2
 from iotawattpy.iotawatt import Iotawatt
@@ -47,6 +47,9 @@ def _is_unauthorized(err: Exception) -> bool:
     )
 
 
+if TYPE_CHECKING:
+    from .device_status import DeviceStatusUpdater
+
 type IotawattConfigEntry = ConfigEntry[IotawattUpdater]
 
 
@@ -61,6 +64,8 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 
     api: Iotawatt | None = None
     config_entry: IotawattConfigEntry
+    # Fork addition: reads the device's own status (see device_status.py).
+    device_status: DeviceStatusUpdater | None = None
 
     def __init__(self, hass: HomeAssistant, entry: IotawattConfigEntry) -> None:
         """Initialize IotaWattUpdater object."""

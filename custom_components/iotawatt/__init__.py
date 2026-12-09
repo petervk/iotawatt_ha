@@ -5,9 +5,10 @@ from homeassistant.core import HomeAssistant
 
 from .compat import async_check_library
 from .coordinator import IotawattConfigEntry, IotawattUpdater
+from .device_status import DeviceStatusUpdater
 from .migrate import async_migrate_unique_ids
 
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IotawattConfigEntry) -> None:
@@ -16,6 +17,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: IotawattConfigEntry) -> 
     coordinator = IotawattUpdater(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    # Fork addition: the device's own status. A failure here never stops setup;
+    # the status entities appear once a read succeeds.
+    coordinator.device_status = DeviceStatusUpdater(hass, entry, coordinator)
+    await coordinator.device_status.async_refresh()
     async_migrate_unique_ids(hass, entry, coordinator.data["sensors"])
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
