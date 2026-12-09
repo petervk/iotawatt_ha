@@ -148,3 +148,17 @@ def test_warning_is_logged_once_per_hour(
         clock["now"] += 3601
         assert entity.native_value is None
         assert len(caplog.records) == 2
+
+
+def test_power_factor_without_a_reading_is_unknown() -> None:
+    """A missing reading must not reach the power factor's x100 conversion."""
+    entity, _ = _entity("PF", None)
+
+    assert entity.native_value is None
+
+
+def test_power_factor_is_shown_as_percent() -> None:
+    """A real power factor is still converted to percent."""
+    entity, _ = _entity("PF", 0.97)
+
+    assert entity.native_value == pytest.approx(97)
