@@ -34,6 +34,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import VOLT_AMPERE_REACTIVE_HOURS
 from .coordinator import IotawattConfigEntry, IotawattUpdater
+from .diagnostic_entities import async_add_status_entities
 from .limits import is_plausible, is_plausible_reset
 from .unique_id import sensor_unique_id
 
@@ -156,6 +157,8 @@ async def async_setup_entry(
         async_add_entities(entities)
 
     coordinator.async_add_listener(new_data_received)
+    # Fork addition: diagnostic sensors of the device itself.
+    async_add_status_entities(config_entry, async_add_entities, sensors=True)
 
 
 class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
