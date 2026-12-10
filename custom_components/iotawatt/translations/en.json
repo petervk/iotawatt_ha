@@ -51,6 +51,18 @@
       "wifi_signal": {
         "name": "Wi-Fi signal"
       },
+      "wifi_connected_since": {
+        "name": "Wi-Fi connected since"
+      },
+      "wifi_ssid": {
+        "name": "Wi-Fi network"
+      },
+      "ip_address": {
+        "name": "IP address"
+      },
+      "wifi_channel": {
+        "name": "Wi-Fi channel"
+      },
       "free_memory": {
         "name": "Free memory"
       },
@@ -62,6 +74,9 @@
       }
     },
     "binary_sensor": {
+      "connectivity": {
+        "name": "Connection"
+      },
       "clock_battery_low": {
         "name": "Clock battery low"
       }
