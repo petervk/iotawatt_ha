@@ -48,6 +48,10 @@ class DeviceStatus:
     low_battery: bool | None = None  # clock backup battery
     rssi: int | None = None  # dBm
     datalog_delay: int | None = None  # seconds the one-minute log is behind
+    ssid: str | None = None  # Wi-Fi network name
+    ip_address: str | None = None
+    wifi_channel: int | None = None
+    wifi_connected: int | None = None  # epoch seconds, device clock: link came up
 
 
 def _number(value: Any) -> float | None:
@@ -76,6 +80,10 @@ def parse_status(payload: Any) -> DeviceStatus:
     frequency = _number(stats.get("frequency"))
     low_battery = stats.get("lowbat")
     rssi = _number(wifi.get("RSSI"))
+    ssid = wifi.get("SSID")
+    ip_address = wifi.get("IP")
+    channel = _number(wifi.get("channel"))
+    connected = _number(wifi.get("connecttime"))
 
     delay = None
     if isinstance(logs, list) and now is not None:
@@ -97,6 +105,14 @@ def parse_status(payload: Any) -> DeviceStatus:
         low_battery=low_battery if isinstance(low_battery, bool) else None,
         rssi=int(rssi) if rssi is not None and rssi < 0 else None,
         datalog_delay=delay,
+        ssid=ssid if isinstance(ssid, str) and ssid else None,
+        ip_address=ip_address if isinstance(ip_address, str) and ip_address else None,
+        wifi_channel=int(channel) if channel is not None and channel > 0 else None,
+        wifi_connected=(
+            int(connected)
+            if connected is not None and connected >= MIN_PLAUSIBLE_EPOCH
+            else None
+        ),
     )
 
 

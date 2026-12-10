@@ -34,7 +34,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .coordinator import IotawattConfigEntry
+from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .device_status import DeviceStatus, DeviceStatusUpdater
 
 
@@ -84,6 +84,36 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
         value=lambda s: s.rssi,
     ),
     StatusSensorDescription(
+        key="wifi_connected_since",
+        translation_key="wifi_connected_since",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=lambda s: (
+            datetime.fromtimestamp(s.wifi_connected, UTC)
+            if s.wifi_connected is not None
+            else None
+        ),
+    ),
+    StatusSensorDescription(
+        key="wifi_ssid",
+        translation_key="wifi_ssid",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=lambda s: s.ssid,
+    ),
+    StatusSensorDescription(
+        key="ip_address",
+        translation_key="ip_address",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=lambda s: s.ip_address,
+    ),
+    StatusSensorDescription(
+        key="wifi_channel",
+        translation_key="wifi_channel",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value=lambda s: s.wifi_channel,
+    ),
+    StatusSensorDescription(
         key="free_memory",
         translation_key="free_memory",
         device_class=SensorDeviceClass.DATA_SIZE,
@@ -123,6 +153,56 @@ BINARY_SENSORS: tuple[StatusBinarySensorDescription, ...] = (
         value=lambda s: s.low_battery,
     ),
 )
+
+
+class ConnectivityBinarySensor(CoordinatorEntity[IotawattUpdater], BinarySensorEntity):
+    """On while the last power poll reached the IoTaWatt.
+
+    Unlike the other status entities it never goes unavailable: when the
+    device cannot be reached it shows *off* ("Disconnected"), so the history
+    records every outage.
+    """
+
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "connectivity"
+
+    def __init__(self, coordinator: IotawattUpdater, mac: str) -> None:
+        """Attach to the IoTaWatt's device (found by its MAC address)."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{mac}-status-connectivity"
+        self._attr_device_info = dr.DeviceInfo(
+            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
+            manufacturer="IoTaWatt",
+            model="IoTaWatt",
+        )
+
+    @property
+    @override
+    def available(self) -> bool:
+        """Always available: an unreachable device is the state *off*."""
+        return True
+
+    @property
+    @override
+    def is_on(self) -> bool:
+        """Return True if the last poll of the power readings succeeded."""
+        return self.coordinator.last_update_success
+
+
+@callback
+def async_add_connectivity_entity(
+    entry: IotawattConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    """Add the connectivity sensor, using the MAC address of any power sensor."""
+    coordinator = entry.runtime_data
+    sensors = coordinator.data["sensors"] if coordinator.data else {}
+    for sensor in sensors.values():
+        async_add_entities(
+            [ConnectivityBinarySensor(coordinator, sensor.hub_mac_address)]
+        )
+        return
 
 
 class _StatusEntity(CoordinatorEntity[DeviceStatusUpdater]):

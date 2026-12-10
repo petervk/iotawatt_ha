@@ -120,19 +120,24 @@ This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link i
 | Sensor | Meaning | Enabled by default |
 | --- | --- | --- |
 | Last restart | When the device last started. It changes only when the IoTaWatt restarts, so its history is a restart log. | yes |
+| Connection (on/off) | On while the last 30-second power poll reached the device; **off** (not unavailable) while it cannot be reached, so the history records every outage. Uses no extra requests. | yes |
+| Wi-Fi connected since | When the device's current Wi-Fi link came up (the `connecttime` value). It changes whenever the Wi-Fi drops and reconnects, even if the device did not restart, so its history is a Wi-Fi reconnect log. | yes |
+| Wi-Fi network | Name (SSID) of the network the device is on. A change shows it joined another access point or network. | yes |
+| IP address | The device's address. A 169.254.x.x address means it has no address from the router. | yes |
 | Wi-Fi signal | Signal strength in dBm (closer to 0 is better; about -70 or lower is weak). | yes |
 | Free memory | The device's free working memory in bytes (the `stack` value of its status page). A falling trend before a restart points to a memory problem. | yes |
 | Datalog delay | Seconds since the device last wrote to its one-minute log. Normally under about 70. Much higher means the log has stalled. | yes |
 | Clock battery low | On if the device's clock backup battery is low. | yes |
 | Uptime | Time since the last start. | no (same information as Last restart) |
 | Line frequency | Mains frequency measured by the device. | no |
+| Wi-Fi channel | Wi-Fi channel in use. | no |
 
 The firmware version is shown as the device's software version.
 
 **Cost on the device.** One request every 5 minutes (`/status?stats=yes&wifi=yes&datalogs=yes`), separate from the 30-second power poll. The answer is a few hundred bytes. The request is skipped while the power poll is failing, so a struggling device is not asked for more, and it is never retried. If it fails, the diagnostic sensors show *unavailable* and the power sensors are not affected. The 5 minutes is a guess.
 
-**What it cannot show.** The *reason* for a restart. The device only records that in its message log (`iotamsgs.txt`), which this integration never reads because a large read can crash the device.
+**What it cannot show.** The *reason* for a restart, a restart count, the lowest free memory since boot, and which access point (BSSID) the device joined: the status page does not report them (checked on firmware 02_08_03 with `/status` and its stats, wifi and datalogs parts; the `all=yes` option does nothing). A change of *Wi-Fi network*, *Wi-Fi signal* or *Wi-Fi connected since* shows a move between access points. The device only records the restart reason in its message log (`iotamsgs.txt`), which this integration never reads because a large read can crash the device.
 
-**Notes.** The status keys were read from a real IoTaWatt on firmware 02_08_03; other firmware versions may differ, and a missing or impossible value (for example a clock that has not found the time yet) shows as *unknown*. The sensors need the library's connection object; with a library that lacks it, they are simply not created.
+**Notes.** The Wi-Fi values come from the same request, so no extra load. The status keys were read from a real IoTaWatt on firmware 02_08_03; other firmware versions may differ, and a missing or impossible value (for example a clock that has not found the time yet) shows as *unknown*. The sensors need the library's connection object; with a library that lacks it, they are simply not created.
 
-**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, and nonsense values.
+**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed).

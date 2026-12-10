@@ -251,3 +251,74 @@ def test_parse_ignores_nonsense() -> None:
     assert status.datalog_delay is None
     with pytest.raises(ValueError, match="not an object"):
         parse_status([])
+
+
+async def test_wifi_details_are_reported(hass: HomeAssistant) -> None:
+    """Network name, IP address, channel and when the Wi-Fi link came up."""
+    await _setup(hass, _Connection())
+
+    _, since = _state(hass, "sensor", "wifi_connected_since")
+    assert (
+        hass.states.get(since).state
+        == datetime.fromtimestamp(NOW - 7000, UTC).isoformat()
+    )
+    registry, ssid = _state(hass, "sensor", "wifi_ssid")
+    assert hass.states.get(ssid).state == "ssid"
+    assert registry.async_get(ssid).entity_category == "diagnostic"
+    _, address = _state(hass, "sensor", "ip_address")
+    assert hass.states.get(address).state == "192.0.2.5"
+
+    # The channel is off until the user turns it on.
+    channel = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{MAC}-status-wifi_channel"
+    )
+    assert (
+        registry.async_get(channel).disabled_by == er.RegistryEntryDisabler.INTEGRATION
+    )
+
+
+async def test_connection_sensor_follows_the_power_poll(
+    hass: HomeAssistant, freezer
+) -> None:
+    """On while polls succeed; off (not unavailable) while the device is unreachable."""
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    connection = _Connection()
+    await _setup(hass, connection)
+    registry, entity_id = _state(hass, "binary_sensor", "connectivity")
+    assert hass.states.get(entity_id).state == "on"
+    entry = registry.async_get(entity_id)
+    assert entry.entity_category == "diagnostic"
+    assert entry.original_device_class == "connectivity"
+
+    connection.power_fails = True
+    freezer.tick(timedelta(seconds=31))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "off"
+
+    connection.power_fails = False
+    freezer.tick(timedelta(seconds=61))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "on"
+
+
+async def test_connection_sensor_exists_without_status(hass: HomeAssistant) -> None:
+    """A failed status read still leaves the connection sensor."""
+    connection = _Connection()
+    connection.error = httpx2.ConnectTimeout("timed out")
+    await _setup(hass, connection)
+    _, entity_id = _state(hass, "binary_sensor", "connectivity")
+    assert hass.states.get(entity_id).state == "on"
+
+
+def test_parse_wifi_nonsense() -> None:
+    """Odd Wi-Fi values become None."""
+    status = parse_status(
+        {"wifi": {"SSID": "", "IP": 5, "channel": 0, "connecttime": 100}}
+    )
+    assert status.ssid is None
+    assert status.ip_address is None
+    assert status.wifi_channel is None
+    assert status.wifi_connected is None
