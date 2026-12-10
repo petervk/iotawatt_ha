@@ -34,6 +34,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Test the work for the next Home Assistant release when it exists.
+      - name: Use the next branch if there is one
+        run: |
+          if git ls-remote --exit-code --heads origin next > /dev/null; then
+            git fetch --depth=1 origin next
+            git checkout -q FETCH_HEAD
+            echo "Testing the next branch." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
