@@ -20,7 +20,6 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS
 from .gentle import build_api
-from .missing import MissingSensorTracker
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,8 +57,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 
     Fork changes compared with Home Assistant core (details in docs/fixes.md):
     gentler polling (``gentle.py``), one retry per poll, longer waits while the
-    device keeps failing, a password prompt (reauth) on rejected credentials,
-    and holding sensors that briefly vanish (``missing.py``).
+    device keeps failing, and a password prompt (reauth) on rejected credentials.
     """
 
     api: Iotawatt | None = None
@@ -85,7 +83,6 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 
         self._last_run: datetime | None = None
         self._failures = 0
-        self.missing = MissingSensorTracker()
 
     def update_last_run(self, last_run: datetime) -> None:
         """Notify coordinator of a sensor last update time."""
@@ -171,8 +168,4 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                     raise ConfigEntryAuthFailed("Authentication error") from retry_err
                 raise UpdateFailed("Connection failed") from retry_err
         self._last_run = None
-        data = filter_sensors(self.api.getSensors())
-        # Fork change: see missing.py. Returns a copy that still contains
-        # sensors the device left out of this answer, for a limited time.
-        previous = self.data["sensors"] if self.data else {}
-        return {**data, "sensors": self.missing.merge(previous, data["sensors"])}
+        return filter_sensors(self.api.getSensors())

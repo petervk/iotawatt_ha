@@ -60,7 +60,6 @@ async def test_diagnostics_redacts_and_lists_sensors(hass: HomeAssistant) -> Non
             "unit": "Watts",
             "value": 100.0,
             "begin": None,
-            "held_while_missing": False,
         }
     ]
     text = repr(result)

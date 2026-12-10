@@ -9,7 +9,7 @@ Apart from these changes it follows the built-in integration and uses the same l
 Several IoTaWatt integrations exist outside Home Assistant core. This one aims to be the built-in integration plus the smallest set of changes that make it dependable:
 
 - **It keeps up with Home Assistant.** Changes to the built-in integration are brought over (it currently matches Home Assistant 2026.12), so apart from the changes listed here it behaves like core. A weekly automated check flags new core changes and tests the fork against each Home Assistant beta before it is released.
-- **Its fixes target real IoTaWatt failures.** They come from tracing problems on a real, unstable IoTaWatt: impossible readings, dropped requests, sensors that briefly disappear and statistics that jumped after a restart. Each one is described in [docs/fixes.md](docs/fixes.md), including its limits.
+- **Its fixes target real IoTaWatt failures.** They come from tracing problems on a real, unstable IoTaWatt: impossible readings, dropped requests, statistics that jumped after a restart. Each one is described in [docs/fixes.md](docs/fixes.md), including its limits.
 - **It is tested.** Every change runs an automated test suite on both the oldest and the newest supported Home Assistant, including a check that the energy statistics survive a restart.
 - **Switching to it keeps your history.** Installs from `kuralabs/iotawatt_ha`, `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` and `No-Signal/ha-iotawatt` are migrated automatically, so output sensors keep their entities and history. Each of those uses a different output ID, so without a migration every output would come back as a new entity.
 - **It does not ask more of the IoTaWatt.** It polls every 30 seconds like core. See [About IoTaWatt stability](#about-iotawatt-stability) for why.
@@ -37,7 +37,6 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 
 - **Statistics no longer jump after a restart.** Before Home Assistant 2026.12, the built-in integration could add an energy sensor's whole reading to its statistics after a restart. Home Assistant 2026.12 fixed this itself; the fork has the same fix, so it also applies on 2026.11.
 - **Impossible readings are ignored.** An unstable IoTaWatt can send values such as -1e17 W. Readings far beyond any real value, and energy readings with an impossible reset time, make the sensor show *unknown* for that update instead of a garbage number.
-- **Sensors that briefly disappear are kept.** If the IoTaWatt leaves a sensor out of one answer, the sensor shows *unavailable* instead of being deleted. It is removed only if it stays missing for about 5 minutes.
 - **One retry before sensors go unavailable.** If an update from the IoTaWatt fails, it is tried once more after 2 seconds, so one dropped request no longer makes every sensor unavailable for 30 seconds.
 - **Longer waits while the device keeps failing.** After 3 failed updates in a row the wait before the next one doubles, up to 2 minutes, and goes back to 30 seconds after the first update that works.
 - **Gentler polling.** The IoTaWatt's channel lists are read every 10 minutes instead of every 30 seconds, requests are spaced out, and a garbled answer (a row with the wrong number of values) is refused instead of putting values on the wrong sensors. A stopgap: suggested to the library, and to be dropped if the library does it.
@@ -50,7 +49,7 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 
 ## Installing
 
-Requires Home Assistant 2026.11 or newer.
+Requires Home Assistant 2027.1 or newer.
 
 1. As an administrator, go to **Settings → Marketplace** (formerly HACS) and select **Add from link**.
 2. Enter `https://github.com/petervk/iotawatt_ha` and select **Add**. If asked for the type, choose *Integration*.

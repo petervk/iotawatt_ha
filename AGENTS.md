@@ -7,7 +7,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 ## Hard rules
 
 - **Upstream work is drafts only.** Home Assistant's AI policy (https://contributors.home-assistant.io/start/ai-policy) does not allow agent-written PRs, issues or replies to maintainers. Never open, comment on or argue an issue or PR in `home-assistant/core` or `home-assistant-libs/iotawattpy`. Draft text for Peter, who posts it in his own words after reading it.
-- **Keep each fix separate** (its own branch and PR, its own module where possible), so it can be proposed to core or the library on its own. Stopgaps that belong upstream (`gentle.py`, `missing.py`) say so at the top of the file; delete them once upstream has the same fix.
+- **Keep each fix separate** (its own branch and PR, its own module where possible), so it can be proposed to core or the library on its own. Stopgaps that belong upstream (`gentle.py`) say so at the top of the file; delete them once upstream has the same fix.
 - **Required checks:** the `main` ruleset requires CI checks named exactly `tests`, `hassfest` and `hacs`. Never rename those jobs, and don't turn them into a matrix (that changes the check names).
 - **Be gentle with the IoTaWatt.** It is a small device that can crash under large or frequent web reads. Never fetch `/iotawatt/iotamsgs.txt` or other large files from a device. Don't add polling or requests without a reason, and keep each request small.
 - **No changes to anyone's live system.** Don't change Peter's Home Assistant or IoTaWatt (configuration, entities, restarts) without his OK. Investigate read-only first.
@@ -41,7 +41,6 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `sensor.py` — sensor entities, `last_reset`, rejecting impossible readings.
 - `unique_id.py` — unique IDs: core's format for inputs, MAC plus name for outputs (the fork's main change).
 - `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
-- `missing.py` — keeps sensors that briefly vanish from the device's answer (stopgap for core).
 - `gentle.py` — gentler polling and refusing garbled answers (stopgap for the library).
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
@@ -53,7 +52,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 Planned work that waits for a Home Assistant release. Each line starts with the release month in square brackets. `beta-watch.yml` copies the lines for a beta's month into its issue, and opens that issue even if tests pass. When asked to prepare the fork for a release, do every line for that month. Delete the line once done.
 
-- [2027.1] **Drop `missing.py`.** Core PR #197169 (core issue #197159, closed by a core maintainer) makes core recreate an entity that vanished for one update, and the entity registry gives back its ID, name and history. Core declined delayed removal. Steps: (1) test against the 2027.1 beta that a one-update gap no longer loses the entity, its history or its name, for both inputs and outputs (the fork's outputs have unique IDs; confirm core's fix covers them); (2) if yes, delete `missing.py`, its tests and its use in the coordinator and sensor code; (3) remove the "briefly disappear" bullet in `README.md` and the matching section in `docs/fixes.md`, and drop `missing.py` from the code map above; (4) bump `version` in `manifest.json`, because users get a change; (5) raise `homeassistant` in `hacs.json` to 2027.1 only with Peter's OK, otherwise keep `missing.py` for older versions and only skip it on 2027.1 and newer. Until then **keep `missing.py`: 2026.12 and older still need it.** Peter retests on his own system once 2027.1 is out and he has updated.
+(No lines are pending right now.)
 
 ## Test-driven development
 

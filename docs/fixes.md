@@ -46,16 +46,6 @@ NaN and infinite values are rejected too. Sensors with no limit (any unit this i
 
 The limits live in `custom_components/iotawatt/limits.py` and are covered by `tests/test_limits.py`. The check is kept in its own small module so it could be proposed to core separately from the other changes in this fork.
 
-## Keeping sensors that briefly vanish
-
-> [!IMPORTANT]
-> **The waiting time below is a guess.** It was not derived from how the IoTaWatt actually behaves. This problem was found by reading the code and reproduced in a test; it has not been seen on a real installation.
-
-**The problem (also in core, for inputs).** On every update the IoTaWatt sends the list of its channels and outputs. A sensor missing from that list is treated as removed from the device, and its entity is deleted from Home Assistant. If an unstable IoTaWatt sends one incomplete list, the entities are deleted, and they do not come back until Home Assistant restarts or the integration is reloaded. In core this affects inputs; in this fork it would also affect outputs, because they have unique IDs.
-
-**What happens now.** A sensor missing from the list is kept and shown as **unavailable**. If it is back on a later update, it simply continues. Only after it has been missing for **10 successful updates in a row (about 5 minutes)** is the entity deleted, which is what should happen when you really remove or rename a channel or output on the IoTaWatt. A warning is written to the log when a sensor goes missing and when it is finally removed. A sensor that returns after being removed is created again without a restart.
-
-**What changes for you.** After you remove or rename a channel or output on the IoTaWatt, the old entity stays for about 5 minutes as unavailable before it disappears. Before, it disappeared at the next update.
 
 ## One retry before sensors go unavailable
 

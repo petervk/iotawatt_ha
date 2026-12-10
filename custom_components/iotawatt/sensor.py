@@ -200,12 +200,6 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
         """Return name of the entity."""
         return self._sensor_data.getName()
 
-    @property
-    @override
-    def available(self) -> bool:
-        """Return False while the device leaves this sensor out of its answer."""
-        return super().available and not self.coordinator.missing.is_missing(self._key)
-
     @callback
     @override
     def _handle_coordinator_update(self) -> None:
