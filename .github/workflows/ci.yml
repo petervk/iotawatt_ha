@@ -1,4 +1,4 @@
-# Runs on every pull request and every push to main.
+# Runs on every pull request and every push to main or next.
 # - tests: the pytest suite on Python 3.14, twice: against the newest Home
 #   Assistant release, and against the oldest one this fork supports (the
 #   "homeassistant" version in hacs.json).
@@ -10,7 +10,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   pull_request:
   workflow_dispatch:
 

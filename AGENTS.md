@@ -32,7 +32,16 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - After pushing, check `gh api repos/petervk/iotawatt_ha/commits/BRANCH/check-runs` and fix failures before handing over.
 - Creating releases through the API is refused (403). Give Peter a prefilled link instead (`docs/RELEASING.md`).
 - Repository settings can't be read or written (403). Give Peter the click path instead.
-- Branch from `main`, and fetch and merge `main` before opening or updating a PR.
+- Branch from `main`, and fetch and merge `main` before opening or updating a PR (from `next` for work that only suits the next Home Assistant release, see "Branches").
+
+## Branches
+
+- `main` is stable: releases are cut from it and users only get what a release contains. Fixes and improvements for current Home Assistant go to `main` first.
+- `next` holds work that only suits the next Home Assistant release (for example everything under "Pending upstream changes"), including a raised `homeassistant` in `hacs.json`. PRs for that work target `next`, and CI runs on it like on `main`.
+- Never cherry-pick. After anything lands on `main`, merge `main` into `next` (one direction only) so they stay in step.
+- When that Home Assistant release is out and Peter has retested, open a PR from `next` to `main` (squash-merged like all PRs), then release as usual. Afterwards delete `next` and make a fresh one from `main` when new next-release work appears.
+- `beta-watch.yml` tests `next` when it exists. The scheduled workflows, this file and the "Pending upstream changes" list are read from `main`, so keep them in step on both.
+- When asked to set up or update `next` or to merge `main` into it, do that with a PR to `next`, never a direct push.
 
 ## Code map (`custom_components/iotawatt/`)
 
@@ -45,6 +54,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
 - `config_flow.py` — setup, and asking for a new password (reauth).
+- `button.py` — the restart button (off by default; the only `/command` action offered).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.
 - `const.py`, `manifest.json`, `translations/`.
 

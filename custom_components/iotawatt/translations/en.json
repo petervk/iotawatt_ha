@@ -71,6 +71,42 @@
       },
       "line_frequency": {
         "name": "Line frequency"
+      },
+      "current_datalog_delay": {
+        "name": "Current datalog delay"
+      },
+      "current_datalog_size": {
+        "name": "Current datalog size"
+      },
+      "history_datalog_size": {
+        "name": "History datalog size"
+      },
+      "history_datalog_start": {
+        "name": "History datalog start"
+      },
+      "cycle_rate": {
+        "name": "Cycle rate"
+      },
+      "channel_rate": {
+        "name": "Channel rate"
+      },
+      "update_channel": {
+        "name": "Update channel"
+      },
+      "timezone_offset": {
+        "name": "Time zone offset"
+      },
+      "uploader_status": {
+        "name": "{item} uploader status"
+      },
+      "uploader_last_post": {
+        "name": "{item} uploader last post"
+      },
+      "uploader_message": {
+        "name": "{item} uploader message"
+      },
+      "integration_datalog_size": {
+        "name": "{item} datalog size"
       }
     },
     "binary_sensor": {
@@ -79,6 +115,23 @@
       },
       "clock_battery_low": {
         "name": "Clock battery low"
+      },
+      "daylight_saving": {
+        "name": "Daylight saving allowed"
+      },
+      "admin_password_set": {
+        "name": "Admin password set"
+      },
+      "user_password_set": {
+        "name": "User password set"
+      },
+      "local_access": {
+        "name": "Local access without password"
+      }
+    },
+    "button": {
+      "restart": {
+        "name": "Restart"
       }
     }
   }
