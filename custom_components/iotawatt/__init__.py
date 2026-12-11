@@ -8,7 +8,7 @@ from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .device_status import DeviceStatusUpdater
 from .migrate import async_migrate_unique_ids
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IotawattConfigEntry) -> None:
