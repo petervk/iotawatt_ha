@@ -46,7 +46,7 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 ## Other additions
 
 - **Diagnostics download.** On the IoTaWatt device page, **Download diagnostics** saves a file you can attach to a problem report. The address, username and password are removed, and the MAC address is not included. Adapted from [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt) (Apache-2.0).
-- **Device diagnostic sensors.** On the IoTaWatt device page: a connection on/off sensor, when it last restarted, Wi-Fi signal, when its Wi-Fi link last came up, Wi-Fi network name and IP address, free memory, how far behind its data log is, and a clock battery warning (uptime, line frequency and Wi-Fi channel are there too, switched off until you enable them). Read every 5 minutes with one small request. Details in [docs/fixes.md](docs/fixes.md).
+- **Device diagnostic sensors.** On the IoTaWatt device page: a connection on/off sensor, when it last restarted, Wi-Fi signal, when its Wi-Fi link last came up, Wi-Fi network name and IP address, free memory, how far behind its data log is, and a clock battery warning (uptime, line frequency, Wi-Fi channel and everything else the device's status page offers are there too, switched off until you enable them: data log sizes and delay, sampling rates, uploader status and last error for Emoncms, Influx and PVOutput, update channel, time zone, and whether passwords are set). Read every 5 minutes with one small request. Details in [docs/fixes.md](docs/fixes.md).
 
 ## Installing
 

@@ -322,3 +322,230 @@ def test_parse_wifi_nonsense() -> None:
     assert status.ip_address is None
     assert status.wifi_channel is None
     assert status.wifi_connected is None
+
+
+# A device with two uploaders, one integration log and every status part.
+FULL = {
+    **GOOD,
+    "datalogs": [
+        *GOOD["datalogs"],
+        {
+            "id": "kWh_total",
+            "firstkey": NOW - 86_400,
+            "lastkey": NOW - 30,
+            "size": 4096,
+            "interval": 60,
+        },
+    ],
+    "uploaders": [
+        {"id": "emoncms", "status": "running", "lastpost": NOW - 60},
+        {
+            "id": "influxdb",
+            "status": "stopped",
+            "lastpost": 0,
+            "message": "Last sent query failed. HTTPcode 500",
+        },
+    ],
+    "device": {
+        "name": "iotawatt",
+        "timediff": -300,
+        "allowdst": True,
+        "update": "MINOR",
+    },
+    "passwords": {"admin": True, "user": False, "localAccess": True},
+}
+FULL["datalogs"][0].update(size=2_000_000)
+FULL["datalogs"][1].update(size=8_000_000)
+
+
+def test_parse_every_status_part() -> None:
+    """Every part the firmware offers is read, with literal expected values."""
+    status = parse_status(FULL)
+
+    assert status.cycle_rate == 643.5
+    assert status.channel_rate == 39.7
+    assert status.update_class == "MINOR"
+    assert status.timezone_offset == -5
+    assert status.dst_allowed is True
+    assert status.admin_password_set is True
+    assert status.user_password_set is False
+    assert status.local_access is True
+    assert [u.id for u in status.uploaders] == ["emoncms", "influxdb"]
+    assert status.uploaders[0].status == "running"
+    assert status.uploaders[0].last_post == NOW - 60
+    assert status.uploaders[1].last_post is None  # 0 means never
+    assert status.uploaders[1].message == "Last sent query failed. HTTPcode 500"
+    assert [log.id for log in status.datalogs] == ["Current", "History", "kWh_total"]
+    assert status.datalog("kWh_total").size == 4096
+    assert status.datalog("Current").size == 2_000_000
+
+
+def test_parse_new_parts_nonsense() -> None:
+    """Wrong types in the new parts give unknown values, never an error."""
+    status = parse_status(
+        {
+            "stats": {"cyclerate": "fast", "chanrate": True},
+            "uploaders": [
+                "x",
+                {"id": "", "status": "running"},
+                {
+                    "id": "pvoutput",
+                    "status": "weird",
+                    "lastpost": "never",
+                    "message": 5,
+                },
+            ],
+            "datalogs": [None, {"id": "Current", "size": -1, "lastkey": "x"}],
+            "device": {"timediff": "north", "allowdst": "yes", "update": 3},
+            "passwords": {"admin": 1, "user": None, "localAccess": "true"},
+        }
+    )
+
+    assert status.cycle_rate is None
+    assert status.channel_rate is None
+    assert status.uploaders == (type(status.uploaders[0])(id="pvoutput"),)
+    assert status.datalog("Current").size is None
+    assert status.datalog("Current").last is None
+    assert status.update_class is None
+    assert status.timezone_offset is None
+    assert status.dst_allowed is None
+    assert status.admin_password_set is None
+    assert status.user_password_set is None
+    assert status.local_access is None
+
+
+def test_status_path_asks_for_every_part_except_inputs_and_outputs() -> None:
+    """The one request covers all of the firmware's parts that are not read already."""
+    options = set(STATUS_PATH.split("?")[1].split("&"))
+    assert options == {
+        "stats=yes",
+        "wifi=yes",
+        "datalogs=yes",
+        "uploaders=yes",
+        "device=yes",
+        "passwords=yes",
+    }
+
+
+async def test_new_sensors_exist_and_are_off_by_default(hass: HomeAssistant) -> None:
+    """The extra sensors are created disabled and report once enabled."""
+    connection = _Connection()
+    connection.answer = _Response(FULL)
+    await _setup(hass, connection)
+    registry = er.async_get(hass)
+
+    unique_ids = {
+        "sensor": [
+            "current_datalog_delay",
+            "current_datalog_size",
+            "history_datalog_size",
+            "history_datalog_start",
+            "cycle_rate",
+            "channel_rate",
+            "update_channel",
+            "timezone_offset",
+            "uploader_emoncms_status",
+            "uploader_emoncms_last_post",
+            "uploader_emoncms_message",
+            "uploader_influxdb_status",
+            "uploader_influxdb_last_post",
+            "uploader_influxdb_message",
+            "datalog_kWh_total_size",
+        ],
+        "binary_sensor": [
+            "daylight_saving",
+            "admin_password_set",
+            "user_password_set",
+            "local_access",
+        ],
+    }
+    for domain, keys in unique_ids.items():
+        for key in keys:
+            entity_id = registry.async_get_entity_id(
+                domain, DOMAIN, f"{MAC}-status-{key}"
+            )
+            assert entity_id, key
+            entry = registry.async_get(entity_id)
+            assert entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION, key
+            assert entry.entity_category == "diagnostic", key
+
+
+async def test_new_sensor_values(hass: HomeAssistant) -> None:
+    """Once enabled, the new sensors show what the device reported."""
+    connection = _Connection()
+    connection.answer = _Response(FULL)
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "iota.test"})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    # Pre-enable the entities, as a user would in the settings.
+    for domain, key in (
+        ("sensor", "current_datalog_delay"),
+        ("sensor", "history_datalog_size"),
+        ("sensor", "cycle_rate"),
+        ("sensor", "update_channel"),
+        ("sensor", "timezone_offset"),
+        ("sensor", "uploader_emoncms_status"),
+        ("sensor", "uploader_emoncms_last_post"),
+        ("sensor", "uploader_influxdb_status"),
+        ("sensor", "uploader_influxdb_last_post"),
+        ("sensor", "uploader_influxdb_message"),
+        ("sensor", "datalog_kWh_total_size"),
+        ("binary_sensor", "user_password_set"),
+        ("binary_sensor", "local_access"),
+    ):
+        registry.async_get_or_create(
+            domain, DOMAIN, f"{MAC}-status-{key}", config_entry=entry
+        )
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    def state(domain: str, key: str) -> str:
+        entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{MAC}-status-{key}")
+        return hass.states.get(entity_id).state
+
+    assert state("sensor", "current_datalog_delay") == "4"
+    assert float(state("sensor", "history_datalog_size")) == pytest.approx(8_000_000)
+    assert state("sensor", "cycle_rate") == "643.5"
+    assert state("sensor", "update_channel") == "MINOR"
+    assert state("sensor", "timezone_offset") == "-5.0"
+    assert state("sensor", "uploader_emoncms_status") == "running"
+    assert (
+        state("sensor", "uploader_emoncms_last_post")
+        == datetime.fromtimestamp(NOW - 60, UTC).isoformat()
+    )
+    assert state("sensor", "uploader_influxdb_status") == "stopped"
+    assert state("sensor", "uploader_influxdb_last_post") == "unknown"
+    assert (
+        state("sensor", "uploader_influxdb_message")
+        == "Last sent query failed. HTTPcode 500"
+    )
+    assert float(state("sensor", "datalog_kWh_total_size")) == pytest.approx(4096)
+    assert state("binary_sensor", "user_password_set") == "off"
+    assert state("binary_sensor", "local_access") == "on"
+
+    # The name tells which uploader a sensor belongs to.
+    entity_id = registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{MAC}-status-uploader_influxdb_status"
+    )
+    assert "influxdb" in hass.states.get(entity_id).name.lower()
+
+
+async def test_uploader_added_after_the_first_answer(
+    hass: HomeAssistant, freezer
+) -> None:
+    """An uploader that shows up in a later answer gets its sensors then."""
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    connection = _Connection()
+    await _setup(hass, connection)
+    registry = er.async_get(hass)
+    unique_id = f"{MAC}-status-uploader_emoncms_status"
+    assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
+
+    connection.answer = _Response(FULL)
+    freezer.tick(STATUS_INTERVAL)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+    assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is not None
