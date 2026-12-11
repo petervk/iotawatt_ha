@@ -16,6 +16,7 @@ from custom_components.iotawatt.device_status import (
     parse_status,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -549,3 +550,72 @@ async def test_uploader_added_after_the_first_answer(
     await hass.async_block_till_done()
 
     assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is not None
+
+
+async def _restart_entity(hass: HomeAssistant) -> str:
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id("button", DOMAIN, f"{MAC}-command-restart")
+    assert entity_id
+    return entity_id
+
+
+async def test_restart_button_is_off_by_default(hass: HomeAssistant) -> None:
+    """The restart button is created disabled, as a configuration entity."""
+    await _setup(hass, _Connection())
+    registry = er.async_get(hass)
+    entry = registry.async_get(await _restart_entity(hass))
+
+    assert entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+    assert entry.entity_category == "config"
+    assert entry.original_device_class == "restart"
+
+
+async def _setup_with_enabled_button(hass: HomeAssistant, connection) -> str:
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "iota.test"})
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "button", DOMAIN, f"{MAC}-command-restart", config_entry=entry
+    )
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    return await _restart_entity(hass)
+
+
+async def test_pressing_restart_sends_the_restart_command(
+    hass: HomeAssistant,
+) -> None:
+    """Pressing the button sends exactly one /command?restart request."""
+    connection = _Connection()
+    entity_id = await _setup_with_enabled_button(hass, connection)
+    connection.urls.clear()
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": entity_id}, blocking=True
+    )
+
+    assert connection.urls == ["http://iota.test/command?restart"]
+
+
+async def test_restart_refused_without_admin_password(hass: HomeAssistant) -> None:
+    """A refused restart shows a clear error and nothing else happens."""
+    connection = _Connection()
+    entity_id = await _setup_with_enabled_button(hass, connection)
+    connection.answer = _Response({}, status=401)
+
+    with pytest.raises(HomeAssistantError, match="admin password"):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entity_id}, blocking=True
+        )
+
+
+async def test_restart_unreachable_device(hass: HomeAssistant) -> None:
+    """An unreachable device gives an error, not a crash."""
+    connection = _Connection()
+    entity_id = await _setup_with_enabled_button(hass, connection)
+    connection.error = httpx2.ConnectTimeout("timed out")
+
+    with pytest.raises(HomeAssistantError, match="Could not reach"):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entity_id}, blocking=True
+        )
