@@ -131,13 +131,27 @@ This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link i
 | Uptime | Time since the last start. | no (same information as Last restart) |
 | Line frequency | Mains frequency measured by the device. | no |
 | Wi-Fi channel | Wi-Fi channel in use. | no |
+| Current datalog delay | Seconds since the device last wrote to its 5-second log. Much higher than about 10 means logging has stalled. | no |
+| Current datalog size, History datalog size | Size of each log file on the SD card. | no |
+| History datalog start | Time of the oldest record in the one-minute log (how much history the card holds). | no |
+| *name* datalog size | One per integration the device has (a running total kept on the device). Size of its log file. | no |
+| Cycle rate, Channel rate | The device's own sampling statistics (`cyclerate` and `chanrate`). A sharp drop means the device is busy. Their exact unit is not documented. | no |
+| Update channel | Which firmware updates the device offers (NONE, MAJOR, MINOR, BETA, ...). | no |
+| Time zone offset | Hours from UTC as set on the device. | no |
+| Daylight saving allowed | Whether the device applies daylight saving. | no |
+| Admin password set, User password set, Local access without password | Whether passwords are set, and whether the local network may skip them. | no |
+| *name* uploader status, last post, message | Three sensors per uploader (Emoncms, Influx, PVOutput) that is set up: running or stopped, the time of the last successful post, and the last error text. Nothing is created when no uploader is set up. | no |
 
 The firmware version is shown as the device's software version.
 
-**Cost on the device.** One request every 5 minutes (`/status?stats=yes&wifi=yes&datalogs=yes`), separate from the 30-second power poll. The answer is a few hundred bytes. The request is skipped while the power poll is failing, so a struggling device is not asked for more, and it is never retried. If it fails, the diagnostic sensors show *unavailable* and the power sensors are not affected. The 5 minutes is a guess.
+**Cost on the device.** One request every 5 minutes (`/status?stats=yes&wifi=yes&datalogs=yes&uploaders=yes&device=yes&passwords=yes`), separate from the 30-second power poll. The answer is a few hundred bytes to about a kilobyte. That is every `/status` part the firmware (02_08_04, `handleStatus` in `webServer.cpp`) offers except `inputs` and `outputs`, which the library already reads every 30 seconds. The `/command` requests are never used. The request is skipped while the power poll is failing, so a struggling device is not asked for more, and it is never retried. If it fails, the diagnostic sensors show *unavailable* and the power sensors are not affected. The 5 minutes is a guess.
 
 **What it cannot show.** The *reason* for a restart, a restart count, the lowest free memory since boot, and which access point (BSSID) the device joined: the status page does not report them (checked on firmware 02_08_03 with `/status` and its stats, wifi and datalogs parts; the `all=yes` option does nothing). A change of *Wi-Fi network*, *Wi-Fi signal* or *Wi-Fi connected since* shows a move between access points. The device only records the restart reason in its message log (`iotamsgs.txt`), which this integration never reads because a large read can crash the device.
 
 **Notes.** The Wi-Fi values come from the same request, so no extra load. The status keys were read from a real IoTaWatt on firmware 02_08_03; other firmware versions may differ, and a missing or impossible value (for example a clock that has not found the time yet) shows as *unknown*. The sensors need the library's connection object; with a library that lacks it, they are simply not created.
 
-**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed).
+**Restart button (off by default).** `button.py` adds a *Restart* button (category Configuration) that sends the device's own `/command?restart`. It is disabled until the user enables it in the entity settings, needs the IoTaWatt's admin login (a refusal shows as an error naming the admin password), and sends one request only when pressed. Home Assistant has no confirmation step of its own for a button; to avoid accidental presses, put it on a dashboard with a *button card* whose tap action has `confirmation` turned on, or call it from an automation. The other `/command` actions (disconnect Wi-Fi, delete logs, calibration samples) are deliberately not offered.
+
+**Not tested on a real device yet.** The uploader, device and passwords parts were read from the firmware source, not from Peter's device (which has no uploader set up; it answers `[]`). Parts a firmware version does not send simply show *unknown* or are not created.
+
+**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values once enabled, and an uploader that appears in a later answer. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.

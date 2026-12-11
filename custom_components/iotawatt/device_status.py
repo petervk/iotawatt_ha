@@ -5,9 +5,11 @@ only reads the Wi-Fi status once, at setup, to learn the MAC address. This
 module asks the device one small question every ``STATUS_INTERVAL``, separate
 from the 30-second power poll, and feeds the diagnostic sensors.
 
-The request is ``/status?stats=yes&wifi=yes&datalogs=yes``. It sends the same
-kind of small JSON as the library's own ``/status`` requests, but much less of
-it than the inputs and outputs request that runs every update.
+The request asks for every ``/status`` part of the firmware except ``inputs``
+and ``outputs`` (the library already reads those every 30 seconds): ``stats``,
+``wifi``, ``datalogs``, ``uploaders``, ``device`` and ``passwords``. The
+answer is still small JSON, much less than the inputs and outputs request that
+runs every update.
 """
 
 from __future__ import annotations
@@ -28,7 +30,9 @@ _LOGGER = logging.getLogger(__name__)
 # Seconds between two status reads. A guess: slow enough to be a negligible load.
 STATUS_INTERVAL = timedelta(minutes=5)
 
-STATUS_PATH = "/status?stats=yes&wifi=yes&datalogs=yes"
+STATUS_PATH = (
+    "/status?stats=yes&wifi=yes&datalogs=yes&uploaders=yes&device=yes&passwords=yes"
+)
 
 # A device clock before this is not set yet (the IoTaWatt reports a time near
 # 1970 until it has found the time on the network).
@@ -36,10 +40,32 @@ MIN_PLAUSIBLE_EPOCH = 1_577_836_800  # 2020-01-01
 
 
 @dataclass(frozen=True)
+class DataLog:
+    """One of the device's data logs (Current, History or an integration)."""
+
+    id: str
+    first: int | None = None  # epoch seconds of the oldest record
+    last: int | None = None  # epoch seconds of the newest record
+    size: int | None = None  # bytes on the SD card
+    interval: int | None = None  # seconds between records
+
+
+@dataclass(frozen=True)
+class Uploader:
+    """One configured uploader (Emoncms, Influx, PVOutput)."""
+
+    id: str
+    status: str | None = None  # "running" or "stopped"
+    last_post: int | None = None  # epoch seconds of the last successful post
+    message: str | None = None  # the uploader's last error text
+
+
+@dataclass(frozen=True)
 class DeviceStatus:
     """What the IoTaWatt said about itself. A missing value is None."""
 
     mac: str | None = None
+    current_time: int | None = None  # epoch seconds, device clock
     firmware: str | None = None
     start_time: int | None = None  # epoch seconds, device clock
     run_seconds: int | None = None
@@ -52,6 +78,20 @@ class DeviceStatus:
     ip_address: str | None = None
     wifi_channel: int | None = None
     wifi_connected: int | None = None  # epoch seconds, device clock: link came up
+    cycle_rate: float | None = None  # the device's own "cyclerate" statistic
+    channel_rate: float | None = None  # the device's own "chanrate" statistic
+    datalogs: tuple[DataLog, ...] = ()
+    uploaders: tuple[Uploader, ...] = ()
+    update_class: str | None = None  # firmware update channel (NONE, MAJOR, ...)
+    timezone_offset: float | None = None  # hours from UTC, as set on the device
+    dst_allowed: bool | None = None
+    admin_password_set: bool | None = None
+    user_password_set: bool | None = None
+    local_access: bool | None = None  # local network may skip the password
+
+    def datalog(self, log_id: str) -> DataLog | None:
+        """Return the data log with this id, if the device reported it."""
+        return next((log for log in self.datalogs if log.id == log_id), None)
 
 
 def _number(value: Any) -> float | None:
@@ -59,6 +99,63 @@ def _number(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return value
+
+
+def _epoch(value: Any) -> int | None:
+    """Return value as epoch seconds, or None if it is not a plausible time."""
+    number = _number(value)
+    return int(number) if number is not None and number >= MIN_PLAUSIBLE_EPOCH else None
+
+
+def _size(value: Any) -> int | None:
+    """Return value as a whole number that is not negative, else None."""
+    number = _number(value)
+    return int(number) if number is not None and number >= 0 else None
+
+
+def _bool(value: Any) -> bool | None:
+    """Return value if it is a real boolean, else None."""
+    return value if isinstance(value, bool) else None
+
+
+def _text(value: Any) -> str | None:
+    """Return value if it is a non-empty string, else None."""
+    return value if isinstance(value, str) and value else None
+
+
+def _parse_datalogs(logs: Any) -> tuple[DataLog, ...]:
+    """Read the ``datalogs`` list; entries that are not objects are skipped."""
+    if not isinstance(logs, list):
+        return ()
+    return tuple(
+        DataLog(
+            id=log["id"],
+            first=_epoch(log.get("firstkey")),
+            last=_epoch(log.get("lastkey")),
+            size=_size(log.get("size")),
+            interval=_size(log.get("interval")),
+        )
+        for log in logs
+        if isinstance(log, dict) and _text(log.get("id"))
+    )
+
+
+def _parse_uploaders(uploaders: Any) -> tuple[Uploader, ...]:
+    """Read the ``uploaders`` list; entries that are not objects are skipped."""
+    if not isinstance(uploaders, list):
+        return ()
+    return tuple(
+        Uploader(
+            id=item["id"],
+            status=(
+                item["status"] if item.get("status") in ("running", "stopped") else None
+            ),
+            last_post=_epoch(item.get("lastpost")),
+            message=_text(item.get("message")),
+        )
+        for item in uploaders
+        if isinstance(item, dict) and _text(item.get("id"))
+    )
 
 
 def parse_status(payload: Any) -> DeviceStatus:
@@ -85,16 +182,23 @@ def parse_status(payload: Any) -> DeviceStatus:
     channel = _number(wifi.get("channel"))
     connected = _number(wifi.get("connecttime"))
 
+    datalogs = _parse_datalogs(logs)
     delay = None
-    if isinstance(logs, list) and now is not None:
-        for log in logs:
-            if isinstance(log, dict) and log.get("id") == "History":
-                last = _number(log.get("lastkey"))
-                if last is not None:
-                    delay = max(0, int(now - last))
+    history = next((log for log in datalogs if log.id == "History"), None)
+    if history is not None and history.last is not None and now is not None:
+        delay = max(0, int(now - history.last))
+
+    device = payload.get("device")
+    device = device if isinstance(device, dict) else {}
+    passwords = payload.get("passwords")
+    passwords = passwords if isinstance(passwords, dict) else {}
+    timediff = _number(device.get("timediff"))
 
     return DeviceStatus(
         mac=mac.replace(":", "").upper() if isinstance(mac, str) else None,
+        current_time=(
+            int(now) if now is not None and now >= MIN_PLAUSIBLE_EPOCH else None
+        ),
         firmware=firmware if isinstance(firmware, str) else None,
         start_time=(
             int(start) if start is not None and start >= MIN_PLAUSIBLE_EPOCH else None
@@ -113,6 +217,16 @@ def parse_status(payload: Any) -> DeviceStatus:
             if connected is not None and connected >= MIN_PLAUSIBLE_EPOCH
             else None
         ),
+        cycle_rate=_number(stats.get("cyclerate")),
+        channel_rate=_number(stats.get("chanrate")),
+        datalogs=datalogs,
+        uploaders=_parse_uploaders(payload.get("uploaders")),
+        update_class=_text(device.get("update")),
+        timezone_offset=timediff / 60 if timediff is not None else None,
+        dst_allowed=_bool(device.get("allowdst")),
+        admin_password_set=_bool(passwords.get("admin")),
+        user_password_set=_bool(passwords.get("user")),
+        local_access=_bool(passwords.get("localAccess")),
     )
 
 
