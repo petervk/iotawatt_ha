@@ -4,7 +4,7 @@ Fork addition, adapted from No-Signal/ha-iotawatt
 (https://github.com/No-Signal/ha-iotawatt, custom_components/iotawatt/diagnostics.py,
 Apache License 2.0). Changes: no device status section (this fork does not poll
 the status page), sensors listed by name so the MAC address in their IDs is not
-included, and fork-specific state (held missing sensors, library check) added.
+included, and fork-specific state (the library check) added.
 """
 
 from typing import Any
@@ -47,7 +47,6 @@ async def async_get_config_entry_diagnostics(
                 "unit": sensor.getUnit(),
                 "value": sensor.getValue(),
                 "begin": sensor.getBegin(),
-                "held_while_missing": coordinator.missing.is_missing(key),
             }
             for key, sensor in sensors.items()
         ],

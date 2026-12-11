@@ -46,14 +46,29 @@ jobs:
           python-version: "3.14"
       - name: Install test requirements
         run: pip install -r requirements_test.txt
+      # Installs the exact version in hacs.json. If that release is not on PyPI
+      # yet (for example right after raising the minimum to a month that is
+      # still in beta), it uses that month's newest beta instead. If there is
+      # no beta either, it says so and skips the tests rather than failing.
       - name: Use the oldest supported Home Assistant
-        run: pip install "pytest-homeassistant==$(jq -r '.homeassistant' hacs.json)"
+        run: |
+          oldest=$(jq -r '.homeassistant' hacs.json)
+          if pip install "pytest-homeassistant==${oldest}"; then
+            echo "Installed the oldest supported release ${oldest}"
+          elif pip install --pre "pytest-homeassistant==${oldest%.*}.*"; then
+            echo "::warning::Home Assistant ${oldest} is not released yet; tested against the newest ${oldest%.*} beta instead"
+          else
+            echo "::warning::Home Assistant ${oldest} is not on PyPI yet (no release or beta); skipping the oldest-version tests"
+            echo "SKIP_OLDEST=1" >> "$GITHUB_ENV"
+          fi
       - name: Show versions
+        if: env.SKIP_OLDEST != '1'
         run: |
           python --version
           python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
           pip list 2>/dev/null | grep -i iotawatt
       - name: Run tests
+        if: env.SKIP_OLDEST != '1'
         run: python -m pytest -q -p no:cacheprovider
 
   hassfest:
