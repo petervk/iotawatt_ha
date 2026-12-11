@@ -1,5 +1,7 @@
 # IoTaWatt for Home Assistant
 
+[![Sponsor on GitHub](https://img.shields.io/badge/sponsor-petervk-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/petervk)
+
 A dependable, actively maintained IoTaWatt integration for Home Assistant. It is the built-in integration plus: unique IDs and a device for **every** sensor (including outputs), protection against the bad data and dropped requests an unstable IoTaWatt produces, gentler polling, a password prompt, device health sensors, and diagnostics for problem reports. It keeps up with each Home Assistant release and moves your existing setup over with its history.
 
 It is a community project, not part of Home Assistant, and is based on the built-in integration and the same library (`ha-iotawattpy`). Credit to the original authors is in [Credits](#credits).
