@@ -1,8 +1,10 @@
 {
   "domain": "iotawatt",
   "name": "IoTaWatt",
+  "categories": ["energy.meters_monitoring"],
   "codeowners": ["@petervk"],
   "config_flow": true,
+  "connectivity": ["network"],
   "documentation": "https://github.com/petervk/iotawatt_ha",
   "integration_type": "device",
   "iot_class": "local_polling",
