@@ -80,7 +80,7 @@ These show how the IoTaWatt itself is doing. All have the entity category **diag
 | Last restart | when the device last started | timestamp |
 | Wi-Fi signal | signal strength (RSSI) | dBm, signal strength, measurement |
 | Wi-Fi connected since | when the current Wi-Fi link came up. A change of this and the network name shows a move between access points | timestamp |
-| Wi-Fi network | name (SSID) of the network | text |
+| Wi-Fi network | name (SSID) of the network. Attribute: `channel`, the Wi-Fi channel number | text |
 | IP address | the device's address | text |
 | Free memory | the device's free working memory (the `stack` value of its status page). A falling trend before a restart points to a memory problem | bytes, data size, measurement |
 | Datalog delay | how far the one-minute History data log is behind the device clock | seconds, duration, measurement |
@@ -91,24 +91,15 @@ These show how the IoTaWatt itself is doing. All have the entity category **diag
 
 | Entity | Shows | Unit / class |
 | --- | --- | --- |
-| Uptime | seconds since the last restart | duration, shown in days |
-| Wi-Fi channel | the Wi-Fi channel number | none |
 | Line frequency | mains frequency measured by the device | Hz, 2 decimals |
-| Current datalog delay | seconds the device clock is ahead of the newest record of the Current log | seconds |
-| Current datalog size, History datalog size | size of the data log | bytes, shown in MB |
-| History datalog start | time of the oldest History record | timestamp |
-| Cycle rate, Channel rate | the device's own sampling statistics (`cyclerate`, `chanrate`) | none (numbers) |
-| Update channel | the firmware update class the device is set to | text |
-| Time zone offset | the device's time zone | hours |
-| Daylight saving allowed (binary) | whether the device applies daylight saving time | none |
-| Admin password set, User password set (binary) | whether those passwords are set. The passwords themselves are never read | none |
-| Local access without password (binary) | whether the local network may skip the password | none |
-| *name* datalog size | one per integration data log (for example an Influx log) the device has | bytes, shown in MB |
-| *name* uploader status | one set of three per uploader that is set up on the device (Emoncms, Influx, PVOutput): *running* or *stopped* | enum |
+| History datalog size | size of the one-minute data log. Attributes: `oldest_record` (time of the oldest record), `current_log_size` (the 5-second log, bytes) and `other_logs` (size in bytes of each integration log, such as an Influx one, the device has) | bytes, shown in MB |
+| Cycle rate | the device's own sampling statistic (`cyclerate`). Attribute: `channel_rate` (`chanrate`) | none (number) |
+| *name* uploader status | one per uploader that is set up on the device (Emoncms, Influx, PVOutput): *running* or *stopped*. Attribute: `message`, the last error text (cut to 255 characters), only when there is one | enum |
 | *name* uploader last post | time of the last successful post | timestamp |
-| *name* uploader message | the last message or error text (cut to 255 characters) | text |
 
-Uploader and integration-log sensors exist only when the device has them, and are added when they first show up in an answer (no restart needed).
+Uploader sensors exist only when the device has them, and are added when they first show up in an answer (no restart needed).
+
+**Where the rest went.** Version 2.10.0 removed entities that overlapped or described settings that never change: *Uptime* (use *Last restart*), *Current datalog delay* (use *Datalog delay*), *Current datalog size*, *History datalog start* and the per-integration *datalog size* (now attributes of *History datalog size*), *Wi-Fi channel*, *Channel rate*, the uploader *message*, and *Update channel*, *Time zone offset*, *Daylight saving allowed*, *Admin password set*, *User password set* and *Local access without password*. The last six are in the **Download diagnostics** file under `device_settings`. The passwords themselves are never read. The old entries are deleted from the entity registry on the first start of 2.10.0; automations or dashboards that used them need changing.
 
 **What cannot be shown.** The IoTaWatt does not report the *reason* for a restart, a restart count, the lowest free memory since boot, or which access point it joined, so there are no sensors for them. The only record of a restart reason is the device's message log, which this integration never reads, because a large read can crash the device.
 
@@ -129,7 +120,7 @@ The integration offers **no other actions (services), triggers or conditions**.
 | --- | --- | --- |
 | Input sensors | `{mac}-input-{channel}-{unit}` | identical to the built-in integration |
 | Output sensors | `{MAC}_Output_{name}` | the fork's change; built from the output's name |
-| Diagnostic sensors | `{mac}-status-{key}` | per-uploader and per-log ones include the uploader or log name |
+| Diagnostic sensors | `{mac}-status-{key}` | per-uploader ones include the uploader name |
 | Connection | `{mac}-status-connectivity` | |
 | Restart button | `{mac}-command-restart` | |
 

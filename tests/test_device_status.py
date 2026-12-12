@@ -163,13 +163,12 @@ async def test_sensors_report_device_status(hass: HomeAssistant) -> None:
     _, battery = _state(hass, "binary_sensor", "clock_battery_low")
     assert hass.states.get(battery).state == "off"
 
-    # Uptime and line frequency are off until the user turns them on.
+    # Line frequency is off until the user turns it on.
     registry = er.async_get(hass)
-    for key in ("uptime", "line_frequency"):
-        entry = registry.async_get(
-            registry.async_get_entity_id("sensor", DOMAIN, f"{MAC}-status-{key}")
-        )
-        assert entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+    entry = registry.async_get(
+        registry.async_get_entity_id("sensor", DOMAIN, f"{MAC}-status-line_frequency")
+    )
+    assert entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION
 
     # Same device as the power sensors, with the firmware version.
     device = dr.async_get(hass).async_get(registry.async_get(entity_id).device_id)
@@ -269,12 +268,11 @@ async def test_wifi_details_are_reported(hass: HomeAssistant) -> None:
     _, address = _state(hass, "sensor", "ip_address")
     assert hass.states.get(address).state == "192.0.2.5"
 
-    # The channel is off until the user turns it on.
-    channel = registry.async_get_entity_id(
-        "sensor", DOMAIN, f"{MAC}-status-wifi_channel"
-    )
+    # The channel is an attribute of the network, not a sensor of its own.
+    assert hass.states.get(ssid).attributes["channel"] == 11
     assert (
-        registry.async_get(channel).disabled_by == er.RegistryEntryDisabler.INTEGRATION
+        registry.async_get_entity_id("sensor", DOMAIN, f"{MAC}-status-wifi_channel")
+        is None
     )
 
 
@@ -356,7 +354,7 @@ FULL = {
     "passwords": {"admin": True, "user": False, "localAccess": True},
 }
 FULL["datalogs"][0].update(size=2_000_000)
-FULL["datalogs"][1].update(size=8_000_000)
+FULL["datalogs"][1].update(size=8_000_000, firstkey=NOW - 100_000)
 
 
 def test_parse_every_status_part() -> None:
@@ -428,6 +426,26 @@ def test_status_path_asks_for_every_part_except_inputs_and_outputs() -> None:
     }
 
 
+# Entities of 2.8.0 to 2.9.x that no longer exist (attributes or diagnostics file).
+RETIRED = [
+    ("sensor", "uptime"),
+    ("sensor", "wifi_channel"),
+    ("sensor", "current_datalog_delay"),
+    ("sensor", "current_datalog_size"),
+    ("sensor", "history_datalog_start"),
+    ("sensor", "channel_rate"),
+    ("sensor", "update_channel"),
+    ("sensor", "timezone_offset"),
+    ("sensor", "uploader_emoncms_message"),
+    ("sensor", "uploader_influxdb_message"),
+    ("sensor", "datalog_kWh_total_size"),
+    ("binary_sensor", "daylight_saving"),
+    ("binary_sensor", "admin_password_set"),
+    ("binary_sensor", "user_password_set"),
+    ("binary_sensor", "local_access"),
+]
+
+
 async def test_new_sensors_exist_and_are_off_by_default(hass: HomeAssistant) -> None:
     """The extra sensors are created disabled and report once enabled."""
     connection = _Connection()
@@ -437,28 +455,14 @@ async def test_new_sensors_exist_and_are_off_by_default(hass: HomeAssistant) -> 
 
     unique_ids = {
         "sensor": [
-            "current_datalog_delay",
-            "current_datalog_size",
             "history_datalog_size",
-            "history_datalog_start",
             "cycle_rate",
-            "channel_rate",
-            "update_channel",
-            "timezone_offset",
             "uploader_emoncms_status",
             "uploader_emoncms_last_post",
-            "uploader_emoncms_message",
             "uploader_influxdb_status",
             "uploader_influxdb_last_post",
-            "uploader_influxdb_message",
-            "datalog_kWh_total_size",
         ],
-        "binary_sensor": [
-            "daylight_saving",
-            "admin_password_set",
-            "user_password_set",
-            "local_access",
-        ],
+        "binary_sensor": [],
     }
     for domain, keys in unique_ids.items():
         for key in keys:
@@ -470,6 +474,12 @@ async def test_new_sensors_exist_and_are_off_by_default(hass: HomeAssistant) -> 
             assert entry.disabled_by == er.RegistryEntryDisabler.INTEGRATION, key
             assert entry.entity_category == "diagnostic", key
 
+    # What was folded into attributes or the diagnostics file has no entity.
+    for domain, key in RETIRED:
+        assert (
+            registry.async_get_entity_id(domain, DOMAIN, f"{MAC}-status-{key}") is None
+        ), key
+
 
 async def test_new_sensor_values(hass: HomeAssistant) -> None:
     """Once enabled, the new sensors show what the device reported."""
@@ -480,19 +490,12 @@ async def test_new_sensor_values(hass: HomeAssistant) -> None:
     registry = er.async_get(hass)
     # Pre-enable the entities, as a user would in the settings.
     for domain, key in (
-        ("sensor", "current_datalog_delay"),
         ("sensor", "history_datalog_size"),
         ("sensor", "cycle_rate"),
-        ("sensor", "update_channel"),
-        ("sensor", "timezone_offset"),
         ("sensor", "uploader_emoncms_status"),
         ("sensor", "uploader_emoncms_last_post"),
         ("sensor", "uploader_influxdb_status"),
         ("sensor", "uploader_influxdb_last_post"),
-        ("sensor", "uploader_influxdb_message"),
-        ("sensor", "datalog_kWh_total_size"),
-        ("binary_sensor", "user_password_set"),
-        ("binary_sensor", "local_access"),
     ):
         registry.async_get_or_create(
             domain, DOMAIN, f"{MAC}-status-{key}", config_entry=entry
@@ -505,11 +508,8 @@ async def test_new_sensor_values(hass: HomeAssistant) -> None:
         entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{MAC}-status-{key}")
         return hass.states.get(entity_id).state
 
-    assert state("sensor", "current_datalog_delay") == "4"
     assert float(state("sensor", "history_datalog_size")) == pytest.approx(8_000_000)
     assert state("sensor", "cycle_rate") == "643.5"
-    assert state("sensor", "update_channel") == "MINOR"
-    assert state("sensor", "timezone_offset") == "-5.0"
     assert state("sensor", "uploader_emoncms_status") == "running"
     assert (
         state("sensor", "uploader_emoncms_last_post")
@@ -517,19 +517,64 @@ async def test_new_sensor_values(hass: HomeAssistant) -> None:
     )
     assert state("sensor", "uploader_influxdb_status") == "stopped"
     assert state("sensor", "uploader_influxdb_last_post") == "unknown"
+
+    def attributes(domain: str, key: str) -> dict[str, Any]:
+        entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{MAC}-status-{key}")
+        return hass.states.get(entity_id).attributes
+
+    # Slowly changing details are attributes of the sensor they belong to.
+    log = attributes("sensor", "history_datalog_size")
+    assert log["current_log_size"] == 2_000_000
     assert (
-        state("sensor", "uploader_influxdb_message")
+        log["oldest_record"] == datetime.fromtimestamp(NOW - 100_000, UTC).isoformat()
+    )
+    assert log["other_logs"] == {"kWh_total": 4096}
+    assert attributes("sensor", "cycle_rate")["channel_rate"] == 39.7
+    assert (
+        attributes("sensor", "uploader_influxdb_status")["message"]
         == "Last sent query failed. HTTPcode 500"
     )
-    assert float(state("sensor", "datalog_kWh_total_size")) == pytest.approx(4096)
-    assert state("binary_sensor", "user_password_set") == "off"
-    assert state("binary_sensor", "local_access") == "on"
+    assert "message" not in attributes("sensor", "uploader_emoncms_status")
 
     # The name tells which uploader a sensor belongs to.
     entity_id = registry.async_get_entity_id(
         "sensor", DOMAIN, f"{MAC}-status-uploader_influxdb_status"
     )
     assert "influxdb" in hass.states.get(entity_id).name.lower()
+
+
+async def test_retired_entities_are_removed_on_start(hass: HomeAssistant) -> None:
+    """Entities of 2.8.0 to 2.9.x that were folded away are deleted, nothing else."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "iota.test"})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    kept = [
+        ("sensor", f"{MAC}-status-last_restart"),
+        ("sensor", f"{MAC}-status-history_datalog_size"),
+        ("sensor", f"{MAC}-status-uploader_emoncms_status"),
+        ("sensor", f"{MAC}-status-uploader_emoncms_last_post"),
+        ("sensor", f"{MAC}-input-3-Watts"),
+        ("binary_sensor", f"{MAC}-status-clock_battery_low"),
+    ]
+    for domain, key in RETIRED:
+        registry.async_get_or_create(
+            domain, DOMAIN, f"{MAC}-status-{key}", config_entry=entry
+        )
+    for domain, unique_id in kept:
+        registry.async_get_or_create(domain, DOMAIN, unique_id, config_entry=entry)
+
+    connection = _Connection()
+    connection.answer = _Response(FULL)
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    for domain, key in RETIRED:
+        assert (
+            registry.async_get_entity_id(domain, DOMAIN, f"{MAC}-status-{key}") is None
+        ), key
+    for domain, unique_id in kept:
+        assert registry.async_get_entity_id(domain, DOMAIN, unique_id), unique_id
 
 
 async def test_uploader_added_after_the_first_answer(
