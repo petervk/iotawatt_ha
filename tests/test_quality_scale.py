@@ -5,7 +5,10 @@ from pathlib import Path
 import yaml
 
 QUALITY_SCALE_FILE = (
-    Path(__file__).parent.parent / "custom_components" / "iotawatt" / "quality_scale.yaml"
+    Path(__file__).parent.parent
+    / "custom_components"
+    / "iotawatt"
+    / "quality_scale.yaml"
 )
 STATUSES = {"done", "todo", "exempt"}
 
