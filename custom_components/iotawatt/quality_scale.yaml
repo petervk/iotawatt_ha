@@ -11,15 +11,15 @@ rules:
     status: done
     comment: "The integration ships its own brand/icon.png (the IoTaWatt icon from the official IoTaWatt repository)."
   common-modules:
-    status: todo
-    comment: "coordinator.py and const.py exist, but there is no shared entity.py base class."
+    status: done
+    comment: "coordinator.py, const.py and entity.py (the shared base entity: coordinator link, has_entity_name, device info) exist."
   config-flow-test-coverage:
-    status: todo
-    comment: "Only the reauth flow has tests; the user and auth steps do not yet (#82 adds the user flow)."
+    status: done
+    comment: "tests/test_config_flow_setup.py (setup, cannot_connect, wrong password then recovery, already configured, unknown), test_config_flow.py (unique IDs), test_reauth.py."
   config-flow: done
   dependency-transparency:
-    status: todo
-    comment: "Not yet checked that ha-iotawattpy publishes from a public, tagged source."
+    status: done
+    comment: "Checked 2026-12-12. ha-iotawattpy 0.3.0 (pinned >=0.3.0,<0.4) has public source (home-assistant-libs/iotawattpy), a GPL-3.0-or-later license, and tag v0.3.0 at d3f372c. PyPI shows it uploaded by the repo's release.yml via Trusted Publishing, with attestations for that same commit."
   docs-actions:
     status: exempt
     comment: "The integration registers no service actions."
@@ -34,9 +34,7 @@ rules:
   runtime-data: done
   test-before-configure: done
   test-before-setup: done
-  unique-config-entry:
-    status: todo
-    comment: "The setup flow sets no unique ID yet (#65)."
+  unique-config-entry: done
   # Silver
   action-exceptions:
     status: done

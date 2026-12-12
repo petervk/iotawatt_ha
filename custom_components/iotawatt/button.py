@@ -16,12 +16,11 @@ from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONNECTION_ERRORS
 from .coordinator import IotawattConfigEntry, IotawattUpdater
+from .entity import IotawattEntity
 
 RESTART_PATH = "/command?restart"
 
@@ -29,10 +28,9 @@ RESTART_PATH = "/command?restart"
 PARALLEL_UPDATES = 1
 
 
-class RestartButton(CoordinatorEntity[IotawattUpdater], ButtonEntity):
+class RestartButton(IotawattEntity[IotawattUpdater], ButtonEntity):
     """Restarts the IoTaWatt. Off by default."""
 
-    _attr_has_entity_name = True
     _attr_device_class = ButtonDeviceClass.RESTART
     _attr_entity_category = EntityCategory.CONFIG
     _attr_entity_registry_enabled_default = False
@@ -40,13 +38,8 @@ class RestartButton(CoordinatorEntity[IotawattUpdater], ButtonEntity):
 
     def __init__(self, coordinator: IotawattUpdater, mac: str) -> None:
         """Attach to the IoTaWatt's device (found by its MAC address)."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, mac)
         self._attr_unique_id = f"{mac}-command-restart"
-        self._attr_device_info = dr.DeviceInfo(
-            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
-            manufacturer="IoTaWatt",
-            model="IoTaWatt",
-        )
 
     @override
     async def async_press(self) -> None:
