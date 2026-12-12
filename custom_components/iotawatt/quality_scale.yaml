@@ -14,8 +14,8 @@ rules:
     status: todo
     comment: "coordinator.py and const.py exist, but there is no shared entity.py base class."
   config-flow-test-coverage:
-    status: todo
-    comment: "Only the reauth flow has tests; the user and auth steps do not yet (#82 adds the user flow)."
+    status: done
+    comment: "tests/test_config_flow_setup.py (setup, cannot_connect, wrong password then recovery, already configured, unknown), test_config_flow.py (unique IDs), test_reauth.py."
   config-flow: done
   dependency-transparency:
     status: todo
