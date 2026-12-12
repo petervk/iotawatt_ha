@@ -4,7 +4,9 @@
 #   "homeassistant" version in hacs.json).
 # - hassfest: Home Assistant's own validation of a custom integration
 #   (manifest, translations, imports).
-# - hacs: HACS repository validation (hacs.json, structure, topics).
+# - hacs: HACS repository validation (hacs.json, structure, topics, brands,
+#   manifest categories and connectivity), with no check ignored, as the
+#   Marketplace catalog requires.
 # - lint: ruff check and ruff format --check, using ruff.toml.
 name: CI
 
@@ -84,8 +86,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Only needed for the default HACS store; this is a custom repository.
-          ignore: brands
 
   lint:
     runs-on: ubuntu-latest

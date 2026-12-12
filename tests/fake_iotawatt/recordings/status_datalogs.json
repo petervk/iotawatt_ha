@@ -1,0 +1,25 @@
+{
+  "datalogs": [
+    {
+      "id": "Current",
+      "firstkey": 1765540885,
+      "lastkey": 1797103265,
+      "size": 1614643200,
+      "interval": 5
+    },
+    {
+      "id": "History",
+      "firstkey": 1682946360,
+      "lastkey": 1797103260,
+      "size": 487069696,
+      "interval": 60
+    },
+    {
+      "id": "import_energy",
+      "firstkey": 1765480870,
+      "lastkey": 1797103265,
+      "size": 202383360,
+      "interval": 5
+    }
+  ]
+}

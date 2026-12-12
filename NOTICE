@@ -11,6 +11,9 @@ This product includes software derived from:
 - darek-margas/iotawatt_ha and No-Signal/ha-iotawatt
   (password prompt and diagnostics, adapted), Apache License 2.0
 
+- boblemaire/IoTaWatt (brand/icon.png, the IoTaWatt icon from SD/favicon.ico;
+  the repository is GPL-3.0). "IoTaWatt" is a trademark of IoTaWatt, Inc.
+
 The integration uses the ha-iotawattpy library (Greg Diehl, Stefan Agner)
 as a separate dependency; it is not included here.
 

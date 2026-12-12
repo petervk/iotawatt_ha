@@ -25,6 +25,12 @@ from .coordinator import IotawattConfigEntry, IotawattUpdater
 
 RESTART_PATH = "/command?restart"
 
+<<<<<<< HEAD
+=======
+# The button sends a command to the device: run one press at a time.
+PARALLEL_UPDATES = 1
+
+>>>>>>> origin/main
 
 class RestartButton(CoordinatorEntity[IotawattUpdater], ButtonEntity):
     """Restarts the IoTaWatt. Off by default."""
