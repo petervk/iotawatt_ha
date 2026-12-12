@@ -41,6 +41,7 @@ jobs:
           python-version: "3.14"
       - run: pip install aiohttp
       - name: Run Home Assistant in Docker against the fake IoTaWatt
+        shell: bash # with pipefail, so a failure is not hidden by tee
         env:
           TAG: ${{ inputs.image_tag || 'stable' }}
         run: |

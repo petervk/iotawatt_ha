@@ -147,9 +147,10 @@ class Home:
 
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     """Run a docker command."""
-    return subprocess.run(
-        ["docker", *args], check=check, text=True, capture_output=True
-    )
+    done = subprocess.run(["docker", *args], text=True, capture_output=True)
+    if check and done.returncode:
+        raise SystemExit(f"docker {args[0]} failed: {done.stderr.strip()}")
+    return done
 
 
 async def run(image: str, wait: int) -> int:
