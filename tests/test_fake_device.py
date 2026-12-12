@@ -337,3 +337,13 @@ async def test_the_fake_answers_in_the_format_of_the_real_device(
     assert energy.json()[0][0].count("Z") == 0
     assert energy.json()[0][1] == 7
     assert current.text == "[[4]]"
+
+
+async def test_old_entry_gets_the_mac_from_the_fake_device(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """An entry saved without a unique ID is given the device's MAC (#83)."""
+    entry = await _setup(hass, fake_iotawatt.host)
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.unique_id == "AABBCCDDEEFF"
