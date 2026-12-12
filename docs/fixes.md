@@ -80,6 +80,14 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one.
 
+## The same IoTaWatt can't be added twice
+
+**The problem.** The setup flow gave each entry no unique ID, so the same IoTaWatt could be added again (for example once by name and once by IP address), giving duplicate sensors.
+
+**What happens now.** When a new IoTaWatt is added, its MAC address (read from the device while checking the connection) becomes the entry's unique ID. Adding a device that is already set up stops with "already configured". Entries added before this change have no unique ID yet; they are not affected, and don't block a duplicate until they get one (tracked in the quality-scale issue #83).
+
+**How it is tested.** `tests/test_config_flow.py`: a new entry's unique ID is the device's MAC, the same device under another host name is refused, and two different devices are both added.
+
 ## Gentler polling (a stopgap until the library does it)
 
 > [!NOTE]
@@ -103,7 +111,7 @@ The library also trusts the shape of every answer. One of those projects found t
 
 ## Device diagnostic sensors (an addition, not a fix)
 
-This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link is visible in Home Assistant without opening the device's own pages. Code: `device_status.py`, `diagnostic_entities.py`, `binary_sensor.py`; the core-derived `sensor.py` only has one added call.
+This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link is visible in Home Assistant without opening the device's own pages. Code: `device_status.py`, `diagnostic_entities.py`, `binary_sensor.py`, `retired.py`; the core-derived `sensor.py` only has one added call.
 
 **Sensors** (category *Diagnostic*, on the IoTaWatt's device page):
 
@@ -118,19 +126,13 @@ This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link i
 | Free memory | The device's free working memory in bytes (the `stack` value of its status page). A falling trend before a restart points to a memory problem. | yes |
 | Datalog delay | Seconds since the device last wrote to its one-minute log. Normally under about 70. Much higher means the log has stalled. | yes |
 | Clock battery low | On if the device's clock backup battery is low. | yes |
-| Uptime | Time since the last start. | no (same information as Last restart) |
 | Line frequency | Mains frequency measured by the device. | no |
-| Wi-Fi channel | Wi-Fi channel in use. | no |
-| Current datalog delay | Seconds since the device last wrote to its 5-second log. Much higher than about 10 means logging has stalled. | no |
-| Current datalog size, History datalog size | Size of each log file on the SD card. | no |
-| History datalog start | Time of the oldest record in the one-minute log (how much history the card holds). | no |
-| *name* datalog size | One per integration the device has (a running total kept on the device). Size of its log file. | no |
-| Cycle rate, Channel rate | The device's own sampling statistics (`cyclerate` and `chanrate`). A sharp drop means the device is busy. Their exact unit is not documented. | no |
-| Update channel | Which firmware updates the device offers (NONE, MAJOR, MINOR, BETA, ...). | no |
-| Time zone offset | Hours from UTC as set on the device. | no |
-| Daylight saving allowed | Whether the device applies daylight saving. | no |
-| Admin password set, User password set, Local access without password | Whether passwords are set, and whether the local network may skip them. | no |
-| *name* uploader status, last post, message | Three sensors per uploader (Emoncms, Influx, PVOutput) that is set up: running or stopped, the time of the last successful post, and the last error text. Nothing is created when no uploader is set up. | no |
+| History datalog size | Size of the one-minute log file on the SD card. Attributes: `oldest_record` (how much history the card holds), `current_log_size` (the 5-second log) and `other_logs` (one size per integration log the device has). | no |
+| Cycle rate | The device's own sampling statistic (`cyclerate`). A sharp drop means the device is busy. Attribute: `channel_rate` (`chanrate`). Their exact unit is not documented. | no |
+| *name* uploader status | One per uploader (Emoncms, Influx, PVOutput) that is set up: running or stopped. Attribute: `message`, the last error text, only when there is one. Nothing is created when no uploader is set up. | no |
+| *name* uploader last post | Time of the last successful post. Its own sensor because "has it posted lately" is what an automation asks. | no |
+
+**Folded away after 2.9.x.** Versions 2.8.0 to 2.9.x had more entities that overlapped or never change. They were removed: *Uptime* (it is "now minus Last restart"), *Current datalog delay* (the same clock lag as Datalog delay), *Current datalog size*, *History datalog start* and the per-integration *datalog size* sensors (now attributes of History datalog size), *Wi-Fi channel* (now an attribute of Wi-Fi network), *Channel rate* (attribute of Cycle rate), and the uploader *message* sensor (attribute of the uploader status). The settings that never change are no longer entities: *Update channel*, *Time zone offset*, *Daylight saving allowed*, *Admin password set*, *User password set* and *Local access without password* are in the **Download diagnostics** file under `device_settings`. Home Assistant's rule of thumb was followed: attributes for slowly changing details, entities for values whose history matters. On the first start of the release that contains this change, `retired.py` deletes the old entries from the entity registry (only those, only for this integration); an automation or dashboard that used one of them needs changing. Almost all were off by default and only a few days old.
 
 The firmware version is shown as the device's software version.
 
@@ -144,4 +146,4 @@ The firmware version is shown as the device's software version.
 
 **Not tested on a real device yet.** The uploader, device and passwords parts were read from the firmware source, not from Peter's device (which has no uploader set up; it answers `[]`). Parts a firmware version does not send simply show *unknown* or are not created.
 
-**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values once enabled, and an uploader that appears in a later answer. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.
+**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values and attributes once enabled, an uploader that appears in a later answer, and the retired entities being deleted on start while everything else is kept. `tests/test_diagnostics.py`: the `device_settings` section, without the address, network name or MAC address. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.

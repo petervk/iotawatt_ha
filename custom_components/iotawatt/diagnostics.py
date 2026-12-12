@@ -2,9 +2,10 @@
 
 Fork addition, adapted from No-Signal/ha-iotawatt
 (https://github.com/No-Signal/ha-iotawatt, custom_components/iotawatt/diagnostics.py,
-Apache License 2.0). Changes: no device status section (this fork does not poll
-the status page), sensors listed by name so the MAC address in their IDs is not
-included, and fork-specific state (the library check) added.
+Apache License 2.0). Changes: the device settings from the status page (the
+ones that rarely change and so have no entity), sensors listed by name so the
+MAC address in their IDs is not included, and fork-specific state (held missing
+sensors, library check) added.
 """
 
 from typing import Any
@@ -25,6 +26,7 @@ async def async_get_config_entry_diagnostics(
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data
     sensors = coordinator.data["sensors"] if coordinator.data else {}
+    status = coordinator.device_status.data if coordinator.device_status else None
     return {
         "entry": {
             "data": async_redact_data(dict(entry.data), TO_REDACT),
@@ -38,6 +40,20 @@ async def async_get_config_entry_diagnostics(
                 else None
             ),
         },
+        # Settings that rarely change: here instead of in entities (no address,
+        # network name or MAC address).
+        "device_settings": (
+            {
+                "update_channel": status.update_class,
+                "timezone_offset_hours": status.timezone_offset,
+                "daylight_saving_allowed": status.dst_allowed,
+                "admin_password_set": status.admin_password_set,
+                "user_password_set": status.user_password_set,
+                "local_access_without_password": status.local_access,
+            }
+            if status
+            else None
+        ),
         "library_up_to_date": library_supports_option(),
         "sensors": [
             {

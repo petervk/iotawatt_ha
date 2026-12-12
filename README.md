@@ -1,20 +1,22 @@
 # IoTaWatt for Home Assistant
 
-An unofficial, personal fork of the Home Assistant [IoTaWatt](https://iotawatt.com) integration; it is not part of Home Assistant. It gives **every** sensor a unique ID and a device, including outputs, which the built-in integration does not. It also includes a few fixes that make the energy statistics more reliable.
+A dependable, actively maintained IoTaWatt integration for Home Assistant. It is the built-in integration plus: unique IDs and a device for **every** sensor (including outputs), protection against the bad data and dropped requests an unstable IoTaWatt produces, gentler polling, a password prompt, device health sensors, and diagnostics for problem reports. It keeps up with each Home Assistant release and moves your existing setup over with its history.
 
-Apart from these changes it follows the built-in integration and uses the same library (`ha-iotawattpy`).
+It is a community project, not part of Home Assistant, and is based on the built-in integration and the same library (`ha-iotawattpy`). Credit to the original authors is in [Credits](#credits).
 
-## Why this one
+## Why use this instead of the built-in integration or another fork
 
-Several IoTaWatt integrations exist outside Home Assistant core. This one aims to be the built-in integration plus the smallest set of changes that make it dependable:
+- **Every sensor is manageable.** The built-in integration gives unique IDs only to inputs, so outputs can't be renamed, given an area or managed in the UI. Here, inputs and outputs all have unique IDs and sit on the IoTaWatt device.
+- **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish come back with their history (Home Assistant 2027.1 does this itself), a dropped request is retried once, and waits grow while the device keeps failing. Each fix is described, with its limits, in [docs/fixes.md](docs/fixes.md).
+- **It is gentle on the IoTaWatt.** Polling stays at 30 seconds, the channel lists are read every 10 minutes instead of every 30 seconds, requests are spaced out and garbled answers are refused. The device is a small chip that crashes under load. See [About IoTaWatt stability](#about-iotawatt-stability).
+- **You can see how the device is doing.** Sensors on the device page show whether it is connected, when it last restarted, Wi-Fi signal and network, free memory, how far behind its data log is and the clock battery. More (data log size, sampling rate, uploader status and others) are available and switched off until you enable them. It is read every 5 minutes with one small request. An optional *Restart* button is off by default.
+- **Problems are easy to report.** A diagnostics download on the device page gives a file for bug reports, with the address, username, password and MAC address removed.
+- **A changed password is handled.** Home Assistant asks for the new one instead of the sensors staying unavailable until you remove and re-add the integration.
+- **It keeps up with Home Assistant.** Changes to the built-in integration are brought over (currently matching Home Assistant 2026.12). A weekly automated check flags new core changes, and the fork is tested against each Home Assistant beta before the final release.
+- **It is tested.** Every change runs an automated test suite on both the oldest and newest supported Home Assistant, including a check that energy statistics survive a restart.
+- **Switching keeps your history.** Installs from `kuralabs/iotawatt_ha`, `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` and `No-Signal/ha-iotawatt` are migrated automatically, so output sensors keep their entities and history. Each of those uses a different output ID, so without migration every output would come back as a new entity.
 
-- **It keeps up with Home Assistant.** Changes to the built-in integration are brought over (it currently matches Home Assistant 2026.12), so apart from the changes listed here it behaves like core. A weekly automated check flags new core changes and tests the fork against each Home Assistant beta before it is released.
-- **Its fixes target real IoTaWatt failures.** They come from tracing problems on a real, unstable IoTaWatt: impossible readings, dropped requests, statistics that jumped after a restart. Each one is described in [docs/fixes.md](docs/fixes.md), including its limits.
-- **It is tested.** Every change runs an automated test suite on both the oldest and the newest supported Home Assistant, including a check that the energy statistics survive a restart.
-- **Switching to it keeps your history.** Installs from `kuralabs/iotawatt_ha`, `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` and `No-Signal/ha-iotawatt` are migrated automatically, so output sensors keep their entities and history. Each of those uses a different output ID, so without a migration every output would come back as a new entity.
-- **It does not ask more of the IoTaWatt.** It polls every 30 seconds like core. See [About IoTaWatt stability](#about-iotawatt-stability) for why.
-
-**What it does not have.** If you need lifetime energy sensors, second-by-second power, device status sensors or a different polling interval, [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt) or [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) offer some of these. For fast grid and solar surplus readings in automations, [`horizonteroot/ha-iotawatt-plus`](https://github.com/horizonteroot/ha-iotawatt-plus) is a separate integration that can run beside this one.
+**What it does not have.** It does not offer lifetime energy sensors, second-by-second power or a configurable polling interval, on purpose: more requests mean more load on the IoTaWatt. [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt) and [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) offer some of these. For fast grid and solar surplus readings in automations, [`horizonteroot/ha-iotawatt-plus`](https://github.com/horizonteroot/ha-iotawatt-plus) is a separate integration that can run beside this one.
 
 ## Unique IDs for outputs
 
@@ -41,11 +43,14 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 - **Longer waits while the device keeps failing.** After 3 failed updates in a row the wait before the next one doubles, up to 2 minutes, and goes back to 30 seconds after the first update that works.
 - **Gentler polling.** The IoTaWatt's channel lists are read every 10 minutes instead of every 30 seconds, requests are spaced out, and a garbled answer (a row with the wrong number of values) is refused instead of putting values on the wrong sensors. A stopgap: suggested to the library, and to be dropped if the library does it.
 - **Asks for the new password.** If the IoTaWatt's password is changed, Home Assistant shows a notice to re-enter it, instead of the sensors staying unavailable until the integration is removed and added again. Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache-2.0).
+- **No duplicate entries.** Adding an IoTaWatt that is already set up (even by another name or address) is refused. It is recognised by its MAC address.
 
 ## Other additions
 
 - **Diagnostics download.** On the IoTaWatt device page, **Download diagnostics** saves a file you can attach to a problem report. The address, username and password are removed, and the MAC address is not included. Adapted from [`No-Signal/ha-iotawatt`](https://github.com/No-Signal/ha-iotawatt) (Apache-2.0).
-- **Device diagnostic sensors.** On the IoTaWatt device page: a connection on/off sensor, when it last restarted, Wi-Fi signal, when its Wi-Fi link last came up, Wi-Fi network name and IP address, free memory, how far behind its data log is, and a clock battery warning (uptime, line frequency, Wi-Fi channel and everything else the device's status page offers are there too, switched off until you enable them: data log sizes and delay, sampling rates, uploader status and last error for Emoncms, Influx and PVOutput, update channel, time zone, and whether passwords are set). Read every 5 minutes with one small request. There is also a *Restart* button for the device, switched off until you enable it (it needs the admin login). Use a dashboard button card with confirmation turned on if you enable it. Details in [docs/fixes.md](docs/fixes.md).
+- **Device diagnostic sensors.** On the IoTaWatt device page: a connection on/off sensor, when it last restarted, Wi-Fi signal, when its Wi-Fi link last came up, Wi-Fi network name and IP address, free memory, how far behind its data log is, and a clock battery warning (line frequency and the rest of what the device's status page offers are there too, switched off until you enable them: data log size, sampling rate, and uploader status and last post for Emoncms, Influx and PVOutput; details such as the Wi-Fi channel and last uploader error are attributes, and settings that never change, such as time zone and whether passwords are set, are in the diagnostics download). Read every 5 minutes with one small request. There is also a *Restart* button for the device, switched off until you enable it (it needs the admin login). Use a dashboard button card with confirmation turned on if you enable it. Details in [docs/fixes.md](docs/fixes.md).
+
+**Every entity, its unit, whether it is on by default, how often it updates and what it cannot do are listed in [docs/entities.md](docs/entities.md).**
 
 ## Installing
 
