@@ -90,6 +90,14 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one.
 
+## The same IoTaWatt can't be added twice
+
+**The problem.** The setup flow gave each entry no unique ID, so the same IoTaWatt could be added again (for example once by name and once by IP address), giving duplicate sensors.
+
+**What happens now.** When a new IoTaWatt is added, its MAC address (read from the device while checking the connection) becomes the entry's unique ID. Adding a device that is already set up stops with "already configured". Entries added before this change have no unique ID yet; they are not affected, and don't block a duplicate until they get one (tracked in the quality-scale issue #83).
+
+**How it is tested.** `tests/test_config_flow.py`: a new entry's unique ID is the device's MAC, the same device under another host name is refused, and two different devices are both added.
+
 ## Gentler polling (a stopgap until the library does it)
 
 > [!NOTE]
