@@ -7,7 +7,11 @@ It is a community project, not part of Home Assistant, and is based on the built
 ## Why use this instead of the built-in integration or another fork
 
 - **Every sensor is manageable.** The built-in integration gives unique IDs only to inputs, so outputs can't be renamed, given an area or managed in the UI. Here, inputs and outputs all have unique IDs and sit on the IoTaWatt device.
+<<<<<<< HEAD
 - **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish come back with their history (Home Assistant 2027.1 does this itself), a dropped request is retried once, and waits grow while the device keeps failing. Each fix is described, with its limits, in [docs/fixes.md](docs/fixes.md).
+=======
+- **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish are kept, a dropped request is retried once, and waits grow while the device keeps failing. Each fix is described, with its limits, in [docs/fixes.md](docs/fixes.md).
+>>>>>>> origin/main
 - **It is gentle on the IoTaWatt.** Polling stays at 30 seconds, the channel lists are read every 10 minutes instead of every 30 seconds, requests are spaced out and garbled answers are refused. The device is a small chip that crashes under load. See [About IoTaWatt stability](#about-iotawatt-stability).
 - **You can see how the device is doing.** Sensors on the device page show whether it is connected, when it last restarted, Wi-Fi signal and network, free memory, how far behind its data log is and the clock battery. More (data log size, sampling rate, uploader status and others) are available and switched off until you enable them. It is read every 5 minutes with one small request. An optional *Restart* button is off by default.
 - **Problems are easy to report.** A diagnostics download on the device page gives a file for bug reports, with the address, username, password and MAC address removed.
@@ -54,7 +58,11 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 
 ## Installing
 
+<<<<<<< HEAD
 Requires Home Assistant 2027.1 or newer. This integration replaces the built-in IoTaWatt integration (it uses the same `iotawatt` domain), and Home Assistant asks you to confirm that when you install it.
+=======
+Requires Home Assistant 2026.11 or newer. This integration replaces the built-in IoTaWatt integration (it uses the same `iotawatt` domain), and Home Assistant asks you to confirm that when you install it.
+>>>>>>> origin/main
 
 <!-- ha-marketplace:exclude-start -->
 1. As an administrator, go to **Settings → Marketplace** (formerly HACS) and select **Add from link**.
