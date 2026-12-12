@@ -1,0 +1,132 @@
+{
+  "inputs": [
+    {
+      "channel": 0,
+      "Vrms": 117.9479,
+      "Hz": 59.98653,
+      "phase": 0.74
+    },
+    {
+      "channel": 1,
+      "Watts": "1951",
+      "Pf": 0.96919,
+      "phase": 0.3,
+      "lastphase": -0.44
+    },
+    {
+      "channel": 2,
+      "Watts": "2578",
+      "Pf": 0.969045,
+      "phase": 0.3,
+      "lastphase": -0.44
+    },
+    {
+      "channel": 3,
+      "Watts": "3958",
+      "Pf": 0.982669,
+      "reversed": true,
+      "phase": 0.6,
+      "lastphase": -0.14
+    },
+    {
+      "channel": 4,
+      "Watts": " 0",
+      "Pf": 0,
+      "phase": 1.1,
+      "lastphase": 0.36
+    },
+    {
+      "channel": 5,
+      "Watts": "42",
+      "Pf": 0.604704,
+      "phase": 0.7,
+      "lastphase": -0.04
+    },
+    {
+      "channel": 6,
+      "Watts": " 0",
+      "Pf": 0,
+      "phase": 1.1,
+      "lastphase": 0.36
+    },
+    {
+      "channel": 7,
+      "Watts": " 0",
+      "Pf": 0,
+      "phase": 1.1,
+      "lastphase": 0.36
+    },
+    {
+      "channel": 8,
+      "Watts": " 4",
+      "Pf": 0.357393,
+      "phase": 0.7,
+      "lastphase": -0.04
+    },
+    {
+      "channel": 9,
+      "Watts": " 0",
+      "Pf": 0,
+      "phase": 1.1,
+      "lastphase": 0.36
+    },
+    {
+      "channel": 10,
+      "Watts": " 0",
+      "Pf": 0,
+      "phase": 0.7,
+      "lastphase": -0.04
+    },
+    {
+      "channel": 11,
+      "Watts": "428",
+      "Pf": 0.965638,
+      "reversed": true,
+      "phase": 1.1,
+      "lastphase": 0.36
+    },
+    {
+      "channel": 12,
+      "Watts": " 0",
+      "Pf": 0,
+      "phase": 1.1,
+      "lastphase": 0.36
+    },
+    {
+      "channel": 13,
+      "Watts": " 5",
+      "Pf": 0.283708,
+      "phase": 0.7,
+      "lastphase": -0.04
+    },
+    {
+      "channel": 14,
+      "Watts": "674",
+      "Pf": 0.97638,
+      "phase": 1.1,
+      "lastphase": 0.36
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_16",
+      "units": "Watts",
+      "value": 0
+    },
+    {
+      "name": "output_17",
+      "units": "Watts",
+      "value": 4529.45
+    },
+    {
+      "name": "output_18",
+      "units": "Watts",
+      "value": 4529.45
+    },
+    {
+      "name": "output_19",
+      "units": "Watts",
+      "value": 5203.364
+    }
+  ]
+}

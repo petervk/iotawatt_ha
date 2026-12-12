@@ -1,0 +1,55 @@
+{
+  "device": {
+    "name": "IotaWatt",
+    "timediff": -300,
+    "allowdst": true,
+    "update": "MINOR"
+  },
+  "stats": {
+    "cyclerate": 644.4991,
+    "chanrate": 39.89956,
+    "starttime": 1795032677,
+    "currenttime": 1797103269,
+    "runseconds": 2070592,
+    "stack": 22568,
+    "version": "02_08_03",
+    "frequency": 59.97871,
+    "lowbat": false
+  },
+  "datalogs": [
+    {
+      "id": "Current",
+      "firstkey": 1765540885,
+      "lastkey": 1797103265,
+      "size": 1614643200,
+      "interval": 5
+    },
+    {
+      "id": "History",
+      "firstkey": 1682946360,
+      "lastkey": 1797103260,
+      "size": 487069696,
+      "interval": 60
+    },
+    {
+      "id": "import_energy",
+      "firstkey": 1765480870,
+      "lastkey": 1797103265,
+      "size": 202383360,
+      "interval": 5
+    }
+  ],
+  "wifi": {
+    "connecttime": 1796830461,
+    "SSID": "example-network",
+    "IP": "192.0.2.10",
+    "channel": 11,
+    "RSSI": -73,
+    "mac": "AA:BB:CC:DD:EE:FF"
+  },
+  "passwords": {
+    "admin": false,
+    "user": false,
+    "localAccess": false
+  }
+}

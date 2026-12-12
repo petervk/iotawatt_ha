@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import hashlib
 import json
+from pathlib import Path
 import re
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -35,6 +36,7 @@ from urllib.parse import parse_qs, urlsplit
 from aiohttp import web
 
 MAC = "AA:BB:CC:DD:EE:FF"  # made up
+RECORDINGS = Path(__file__).parent / "recordings"
 
 # What a query method suffix means: the unit it asks for.
 _METHODS = ("watts", "volts", "amps", "va", "var", "pf", "hz", "wh", "varh")
@@ -64,6 +66,7 @@ class Series:
     value: float  # what the device is reading now
     channel: int | None = None  # input channel number; None for an output
     wh: float = 0.0  # energy in the query period, for power series
+    status: dict[str, Any] | None = None  # recorded /status entry, sent as is
 
 
 def _default_series() -> list[Series]:
@@ -93,10 +96,51 @@ class FakeIotawatt:
     requests: list[str] = field(default_factory=list)  # kind of every request
     paths: list[str] = field(default_factory=list)  # path and query of each
     restarts: int = 0
+    recorded_status: dict[str, Any] | None = None  # a recorded wide /status answer
     _faults: list[_Injected] = field(default_factory=list)
     _runner: web.AppRunner | None = None
     _port: int = 0
     _released: asyncio.Event = field(default_factory=asyncio.Event)
+
+    @classmethod
+    def from_recording(cls, folder: Path = RECORDINGS) -> FakeIotawatt:
+        """A device that answers like the one recorded in ``folder``.
+
+        The recording is a real device's answers with personal details
+        removed (``tools/scrub_capture.py``): the series, the inputs and
+        outputs, the readings and the wide status.
+        """
+
+        def load(name: str) -> Any:
+            return json.loads((folder / name).read_text(encoding="utf-8"))
+
+        listed = load("query_series.json")["series"]
+        io = load("status_io.json")
+        output_names = {o["name"] for o in io["outputs"]}
+        current = load("query_current.json")[0]
+        energy = load("query_energy.json")[0][1:]  # after the time
+        inputs = iter(io["inputs"])
+        energy_values = iter(energy)
+        series: list[Series] = []
+        for index, entry in enumerate(listed):
+            wh = 0.0 if entry["unit"] == "Volts" else next(energy_values)
+            if entry["name"] in output_names:
+                series.append(
+                    Series(entry["name"], entry["unit"], current[index], wh=wh)
+                )
+                continue
+            raw = next(inputs)
+            series.append(
+                Series(
+                    entry["name"],
+                    entry["unit"],
+                    current[index],
+                    channel=raw["channel"],
+                    wh=wh,
+                    status=raw,
+                )
+            )
+        return cls(series=series, recorded_status=load("status_wide.json"))
 
     # -- control -------------------------------------------------------------
 
@@ -278,7 +322,9 @@ class FakeIotawatt:
         if "inputs" in params:
             inputs: list[dict[str, Any]] = []
             for s in self._inputs():
-                if s.unit == "Volts":
+                if s.status is not None:
+                    inputs.append(s.status)
+                elif s.unit == "Volts":
                     inputs.append(
                         {
                             "channel": s.channel,
@@ -291,7 +337,7 @@ class FakeIotawatt:
                     inputs.append(
                         {
                             "channel": s.channel,
-                            "Watts": f"{s.value:.0f}",
+                            "Watts": f"{round(s.value):>2d}",
                             "Pf": 0.95,
                             "phase": 1.5,
                             "lastphase": 1.5,
@@ -339,6 +385,12 @@ class FakeIotawatt:
                 "user": bool(self.users),
                 "localAccess": False,
             }
+        if self.recorded_status is not None:
+            for key in list(root):
+                if key in self.recorded_status:
+                    root[key] = self.recorded_status[key]
+                elif key == "uploaders":
+                    del root[key]  # the recorded device sent no such part
         return root
 
     # -- /query -----------------------------------------------------------------
@@ -366,7 +418,7 @@ class FakeIotawatt:
         row: list[Any] = []
         for name in select[1:-1].split(","):
             if name == "time.iso":
-                row.append(datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+                row.append(datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"))
                 continue
             value = self._value_of(name)
             if value is None:
@@ -378,7 +430,7 @@ class FakeIotawatt:
         elif fault == Fault.LONG_ROW:
             row.append(0.0)
         elif fault == Fault.GLITCH:
-            row = [-1e17 if isinstance(v, float) else v for v in row]
+            row = [v if isinstance(v, str) else -1e17 for v in row]
         return await self._send_json(request, [row], fault)
 
     @staticmethod
@@ -391,8 +443,14 @@ class FakeIotawatt:
         for s in self.series:
             if s.name == base:
                 value = s.wh if method in ("wh", "varh") else s.value
-                return round(value, digits) if digits is not None else float(value)
+                return _number(value, 1 if digits is None else digits)
         return None
+
+
+def _number(value: float, digits: int) -> float:
+    """Round like the firmware prints: whole numbers have no decimal point."""
+    rounded = round(value, digits)
+    return int(rounded) if rounded == int(rounded) else rounded
 
 
 def _strip(name: str) -> tuple[str, str | None, int | None]:
