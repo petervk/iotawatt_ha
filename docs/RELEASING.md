@@ -43,4 +43,4 @@ The **Release check** workflow compares the tag with the `manifest.json` version
 7. Repo **Settings** → **Actions** → **General** → **Workflow permissions** → tick **Allow GitHub Actions to create and approve pull requests** → **Save**.
 8. **Actions** tab → **Sync next** → **Run workflow** to try it.
 
-The PR it opens is merged like any other (Squash and merge, after CI is green). If it is titled "CONFLICTS", main and next changed the same lines: ask a Claude session to resolve it on the branch `sync/main-into-next`.
+The PR it opens is the one exception to squash-merging: merge it with **Create a merge commit** (pick it in the green button's drop-down), after CI is green. That records that main's changes are already in `next`, so the next sync doesn't hit the same conflicts again. Every other PR stays Squash and merge. If it is titled "CONFLICTS", main and next changed the same lines: ask a Claude session to resolve it on the branch `sync/main-into-next`.
