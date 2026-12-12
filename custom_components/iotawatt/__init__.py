@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 from .compat import async_check_library
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .device_status import DeviceStatusUpdater
-from .migrate import async_migrate_unique_ids
+from .migrate import async_migrate_unique_ids, async_set_entry_unique_id
 from .retired import async_remove_retired_entities
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
@@ -22,6 +22,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: IotawattConfigEntry) -> 
     # the status entities appear once a read succeeds.
     coordinator.device_status = DeviceStatusUpdater(hass, entry, coordinator)
     await coordinator.device_status.async_refresh()
+    # Fork addition: entries made before the setup flow set a unique ID get one.
+    async_set_entry_unique_id(
+        hass, entry, getattr(coordinator.api, "_macAddress", None)
+    )
     async_migrate_unique_ids(hass, entry, coordinator.data["sensors"])
     async_remove_retired_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
