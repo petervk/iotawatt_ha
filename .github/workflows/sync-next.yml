@@ -11,6 +11,11 @@
 # cannot be merged by accident; the conflicts have to be fixed on the branch
 # `sync/main-into-next`.
 #
+# If a sync PR is already open and its branch has commits that a person or a
+# session added (for example the conflict fixes), the branch is never rebuilt or
+# force-pushed: main is merged into the branch as it stands. If that merge
+# conflicts too, nothing is pushed and the PR gets a comment instead.
+#
 # It uses a personal access token (secret SYNC_TOKEN) instead of the built-in
 # GITHUB_TOKEN, because pull requests opened with GITHUB_TOKEN do not start the
 # required checks (tests, hassfest, hacs). See docs/RELEASING.md for the setup.
@@ -54,6 +59,30 @@ jobs:
           branch=sync/main-into-next
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Keep fixes: when the open sync PR's branch has commits by anyone but
+          # this bot, add main to it instead of rebuilding it.
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            open_pr=$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$branch&base=next" \
+              --jq '.[0].number // empty' || true)
+            fixed=$(git log "origin/next..origin/$branch" --format=%an | grep -v '^github-actions\[bot\]$' || true)
+            if [ -n "$open_pr" ] && [ -n "$fixed" ]; then
+              echo "PR #$open_pr has fix commits: merging main into the branch, no rebuild."
+              git checkout -q -B "$branch" "origin/$branch"
+              if git merge --no-edit origin/main; then
+                if git diff --quiet "origin/$branch" HEAD; then
+                  echo "The branch already has everything on main."
+                else
+                  git push origin "$branch"
+                fi
+              else
+                git merge --abort
+                gh api -X POST "repos/$REPO/issues/$open_pr/comments" \
+                  -f body="Main changed again and merging it into this branch conflicts. Nothing was pushed, so the fixes here are safe. Merge main into \`$branch\` by hand and fix the conflicts." >/dev/null
+              fi
+              exit 0
+            fi
+          fi
           git checkout -q -B "$branch" origin/next
 
           # Compare file contents, not history: PRs are squash-merged, so next
