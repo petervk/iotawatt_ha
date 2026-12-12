@@ -54,6 +54,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
 - `config_flow.py` — setup, and asking for a new password (reauth).
+- `retired.py` — deletes diagnostic entities folded away after 2.9.x from the entity registry (delete it once nobody upgrades from 2.9.x).
 - `button.py` — the restart button (off by default; the only `/command` action offered).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.
 - `const.py`, `manifest.json`, `translations/`.
@@ -93,8 +94,8 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 
 ## Docs and commits
 
-- When behaviour changes, update `README.md` and `docs/fixes.md` (and this file, if a rule or the code map changes) in the same PR.
-- A PR that changes what users get bumps `version` in `manifest.json`. Docs, CI and test-only PRs don't.
+- When behaviour changes, update `README.md`, `docs/fixes.md` and, if an entity is added, removed or changes unit, default or interval, `docs/entities.md` (and this file, if a rule or the code map changes) in the same PR.
+- Don't change `version` in `manifest.json` in a feature, fix or docs PR. Peter decides the number when he is about to publish, and release prep sets it (see `docs/RELEASING.md`). Say in the PR description whether users get a change, so release prep knows a release is due and whether it is a patch, minor or major.
 - Comments and docstrings: PEP 257 docstrings on every public module, class and function (ruff's `D` rules enforce it, as in core). Code the fork shares with core keeps core's wording; mark fork differences with a short `# Fork change:` comment that points to `docs/fixes.md`. Fork-only modules explain at the top what they do, why, and when to delete them. Say plainly when a number is a guess.
 - Plain-English commit messages: a short summary line, then what changed and why.
 - **Credit on GitHub:** GitHub's Contributors list ignores merge commits and any author email not linked to a GitHub account. Author every commit as `Peter Vander Klippe <peter.vk@gmail.com>` (`git -c user.name=... -c user.email=...`), and keep Claude as a `Co-Authored-By` line. Commits left with the default `Claude <noreply@anthropic.com>` author are credited to the `claude` account instead of Peter, and merge commits count for no one. Never rewrite history to fix old commits (it breaks tags and releases).

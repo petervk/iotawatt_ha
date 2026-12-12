@@ -18,8 +18,10 @@ from .const import CONNECTION_ERRORS, DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 
-async def validate_input(hass: HomeAssistant, data: dict[str, str]) -> dict[str, str]:
-    """Validate the user input allows us to connect."""
+async def read_device(
+    hass: HomeAssistant, data: dict[str, str]
+) -> tuple[dict[str, str], str | None]:
+    """Connect to the device; return any errors and the device's MAC address."""
     iotawatt = Iotawatt(
         "",
         data[CONF_HOST],
@@ -30,15 +32,22 @@ async def validate_input(hass: HomeAssistant, data: dict[str, str]) -> dict[str,
     try:
         is_connected = await iotawatt.connect()
     except CONNECTION_ERRORS:
-        return {"base": "cannot_connect"}
+        return {"base": "cannot_connect"}, None
     except Exception:
         _LOGGER.exception("Unexpected exception")
-        return {"base": "unknown"}
+        return {"base": "unknown"}, None
 
     if not is_connected:
-        return {"base": "invalid_auth"}
+        return {"base": "invalid_auth"}, None
 
-    return {}
+    # Fork change: the MAC address identifies the device (docs/fixes.md).
+    return {}, getattr(iotawatt, "_macAddress", "").upper() or None
+
+
+async def validate_input(hass: HomeAssistant, data: dict[str, str]) -> dict[str, str]:
+    """Validate the user input allows us to connect."""
+    errors, _ = await read_device(hass, data)
+    return errors
 
 
 class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -68,7 +77,9 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         if not user_input:
             return self.async_show_form(step_id="user", data_schema=schema)
 
-        if not (errors := await validate_input(self.hass, user_input)):
+        errors, mac = await read_device(self.hass, user_input)
+        if not errors:
+            await self._async_use_device_id(mac)
             return self.async_create_entry(title=user_input[CONF_HOST], data=user_input)
 
         if errors == {"base": "invalid_auth"}:
@@ -76,6 +87,12 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_auth()
 
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def _async_use_device_id(self, mac: str | None) -> None:
+        """Use the device's MAC as the unique ID; stop if it is already set up."""
+        if mac:
+            await self.async_set_unique_id(mac)
+            self._abort_if_unique_id_configured()
 
     async def async_step_auth(
         self, user_input: dict[str, Any] | None = None
@@ -100,11 +117,13 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
 
         data = {**self._data, **user_input}
 
-        if errors := await validate_input(self.hass, data):
+        errors, mac = await read_device(self.hass, data)
+        if errors:
             return self.async_show_form(
                 step_id="auth", data_schema=data_schema, errors=errors
             )
 
+        await self._async_use_device_id(mac)
         return self.async_create_entry(title=data[CONF_HOST], data=data)
 
     # Fork addition, adapted from darek-margas/iotawatt_ha

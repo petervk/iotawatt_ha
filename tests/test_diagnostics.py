@@ -65,3 +65,51 @@ async def test_diagnostics_redacts_and_lists_sensors(hass: HomeAssistant) -> Non
     text = repr(result)
     for secret in ("192.168.1.50", "admin", "secret", MAC):
         assert secret not in text
+
+
+async def test_diagnostics_include_device_settings(hass: HomeAssistant) -> None:
+    """Settings that rarely change are in the file, not in entities."""
+    from tests.test_device_status import (
+        FULL,
+        MAC as STATUS_MAC,
+        _api,
+        _Connection,
+        _Response,
+    )
+
+    connection = _Connection()
+    connection.answer = _Response(FULL)
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "iota.test"})
+    entry.add_to_hass(hass)
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert result["device_settings"] == {
+        "update_channel": "MINOR",
+        "timezone_offset_hours": -5,
+        "daylight_saving_allowed": True,
+        "admin_password_set": True,
+        "user_password_set": False,
+        "local_access_without_password": True,
+    }
+    text = repr(result)
+    for private in ("192.0.2.5", "ssid", STATUS_MAC):
+        assert private not in text
+
+
+async def test_diagnostics_without_status_have_no_settings(
+    hass: HomeAssistant,
+) -> None:
+    """No status answer gives an empty settings section, not an error."""
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": "iota.test"})
+    entry.add_to_hass(hass)
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", FakeApi):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert result["device_settings"] is None

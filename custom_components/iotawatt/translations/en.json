@@ -45,9 +45,6 @@
       "last_restart": {
         "name": "Last restart"
       },
-      "uptime": {
-        "name": "Uptime"
-      },
       "wifi_signal": {
         "name": "Wi-Fi signal"
       },
@@ -60,9 +57,6 @@
       "ip_address": {
         "name": "IP address"
       },
-      "wifi_channel": {
-        "name": "Wi-Fi channel"
-      },
       "free_memory": {
         "name": "Free memory"
       },
@@ -72,41 +66,17 @@
       "line_frequency": {
         "name": "Line frequency"
       },
-      "current_datalog_delay": {
-        "name": "Current datalog delay"
-      },
-      "current_datalog_size": {
-        "name": "Current datalog size"
-      },
       "history_datalog_size": {
         "name": "History datalog size"
       },
-      "history_datalog_start": {
-        "name": "History datalog start"
-      },
       "cycle_rate": {
         "name": "Cycle rate"
-      },
-      "channel_rate": {
-        "name": "Channel rate"
-      },
-      "update_channel": {
-        "name": "Update channel"
-      },
-      "timezone_offset": {
-        "name": "Time zone offset"
       },
       "uploader_status": {
         "name": "{item} uploader status"
       },
       "uploader_last_post": {
         "name": "{item} uploader last post"
-      },
-      "uploader_message": {
-        "name": "{item} uploader message"
-      },
-      "integration_datalog_size": {
-        "name": "{item} datalog size"
       }
     },
     "binary_sensor": {
@@ -127,6 +97,11 @@
       },
       "local_access": {
         "name": "Local access without password"
+      }
+    },
+    "button": {
+      "restart": {
+        "name": "Restart"
       }
     },
     "button": {

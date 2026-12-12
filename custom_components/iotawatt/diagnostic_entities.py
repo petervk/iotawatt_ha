@@ -46,14 +46,6 @@ def _time(epoch: int | None) -> datetime | None:
     return datetime.fromtimestamp(epoch, UTC) if epoch is not None else None
 
 
-def _log_delay(status: DeviceStatus, log_id: str) -> int | None:
-    """Seconds between the device clock and the newest record of a log."""
-    log = status.datalog(log_id)
-    if log is None or log.last is None or status.current_time is None:
-        return None
-    return max(0, status.current_time - log.last)
-
-
 def _log_value(log_id: str, field: str) -> Callable[[DeviceStatus], int | None]:
     """Return a getter for one field of one data log."""
 
@@ -64,11 +56,30 @@ def _log_value(log_id: str, field: str) -> Callable[[DeviceStatus], int | None]:
     return value
 
 
+def _datalog_attributes(status: DeviceStatus) -> dict[str, Any]:
+    """Return what else is known about the device's data logs."""
+    current = status.datalog("Current")
+    history = status.datalog("History")
+    return {
+        "oldest_record": (
+            oldest.isoformat() if history and (oldest := _time(history.first)) else None
+        ),
+        "current_log_size": current.size if current else None,
+        "other_logs": {
+            log.id: log.size
+            for log in status.datalogs
+            if log.id not in ("Current", "History")
+        },
+    }
+
+
 @dataclass(frozen=True, kw_only=True)
 class StatusSensorDescription(SensorEntityDescription):
     """A sensor fed by the device status."""
 
     value: Callable[[DeviceStatus], StateType | datetime]
+    # Slowly changing details shown as attributes of the sensor.
+    attributes: Callable[[DeviceStatus], dict[str, Any]] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -89,16 +100,6 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
             if s.start_time is not None
             else None
         ),
-    ),
-    StatusSensorDescription(
-        key="uptime",
-        translation_key="uptime",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        suggested_unit_of_measurement=UnitOfTime.DAYS,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.run_seconds,
     ),
     StatusSensorDescription(
         key="wifi_signal",
@@ -125,19 +126,13 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
         translation_key="wifi_ssid",
         entity_category=EntityCategory.DIAGNOSTIC,
         value=lambda s: s.ssid,
+        attributes=lambda s: {"channel": s.wifi_channel},
     ),
     StatusSensorDescription(
         key="ip_address",
         translation_key="ip_address",
         entity_category=EntityCategory.DIAGNOSTIC,
         value=lambda s: s.ip_address,
-    ),
-    StatusSensorDescription(
-        key="wifi_channel",
-        translation_key="wifi_channel",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.wifi_channel,
     ),
     StatusSensorDescription(
         key="free_memory",
@@ -170,27 +165,6 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
     ),
     # Everything below is off until the user turns it on.
     StatusSensorDescription(
-        key="current_datalog_delay",
-        translation_key="current_datalog_delay",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        state_class=SensorStateClass.MEASUREMENT,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: _log_delay(s, "Current"),
-    ),
-    StatusSensorDescription(
-        key="current_datalog_size",
-        translation_key="current_datalog_size",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.BYTES,
-        suggested_unit_of_measurement=UnitOfInformation.MEGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=_log_value("Current", "size"),
-    ),
-    StatusSensorDescription(
         key="history_datalog_size",
         translation_key="history_datalog_size",
         device_class=SensorDeviceClass.DATA_SIZE,
@@ -200,14 +174,7 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         value=_log_value("History", "size"),
-    ),
-    StatusSensorDescription(
-        key="history_datalog_start",
-        translation_key="history_datalog_start",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: _time(_log_value("History", "first")(s)),
+        attributes=_datalog_attributes,
     ),
     StatusSensorDescription(
         key="cycle_rate",
@@ -217,30 +184,7 @@ SENSORS: tuple[StatusSensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
         value=lambda s: s.cycle_rate,
-    ),
-    StatusSensorDescription(
-        key="channel_rate",
-        translation_key="channel_rate",
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.channel_rate,
-    ),
-    StatusSensorDescription(
-        key="update_channel",
-        translation_key="update_channel",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.update_class,
-    ),
-    StatusSensorDescription(
-        key="timezone_offset",
-        translation_key="timezone_offset",
-        native_unit_of_measurement=UnitOfTime.HOURS,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.timezone_offset,
+        attributes=lambda s: {"channel_rate": s.channel_rate},
     ),
 )
 
@@ -309,6 +253,10 @@ def uploader_descriptions(uploader_id: str) -> tuple[StatusSensorDescription, ..
             entity_category=EntityCategory.DIAGNOSTIC,
             entity_registry_enabled_default=False,
             value=status,
+            # The last error text is only worth reading when something is wrong.
+            attributes=lambda s: (
+                {"message": m[:MAX_STATE_LENGTH]} if (m := message(s)) else {}
+            ),
         ),
         StatusSensorDescription(
             key=f"uploader_{uploader_id}_last_post",
@@ -318,41 +266,16 @@ def uploader_descriptions(uploader_id: str) -> tuple[StatusSensorDescription, ..
             entity_registry_enabled_default=False,
             value=lambda s: _time(last_post(s)),
         ),
-        StatusSensorDescription(
-            key=f"uploader_{uploader_id}_message",
-            translation_key="uploader_message",
-            entity_category=EntityCategory.DIAGNOSTIC,
-            entity_registry_enabled_default=False,
-            value=lambda s: m[:MAX_STATE_LENGTH] if (m := message(s)) else None,
-        ),
-    )
-
-
-def integration_log_description(log_id: str) -> StatusSensorDescription:
-    """Return the size sensor of one integration log (one per integration)."""
-    return StatusSensorDescription(
-        key=f"datalog_{log_id}_size",
-        translation_key="integration_datalog_size",
-        device_class=SensorDeviceClass.DATA_SIZE,
-        native_unit_of_measurement=UnitOfInformation.BYTES,
-        suggested_unit_of_measurement=UnitOfInformation.MEGABYTES,
-        state_class=SensorStateClass.MEASUREMENT,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=_log_value(log_id, "size"),
     )
 
 
 def dynamic_descriptions(
     status: DeviceStatus,
 ) -> list[tuple[str, StatusSensorDescription]]:
-    """Return (uploader or log name, sensor) for what the device reports."""
+    """Return (uploader name, sensor) for the uploaders the device reports."""
     found: list[tuple[str, StatusSensorDescription]] = []
     for uploader in status.uploaders:
         found += [(uploader.id, d) for d in uploader_descriptions(uploader.id)]
-    for log in status.datalogs:
-        if log.id not in ("Current", "History"):
-            found.append((log.id, integration_log_description(log.id)))
     return found
 
 
@@ -449,6 +372,14 @@ class StatusSensor(_StatusEntity, SensorEntity):
 
     @property
     @override
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the details that go with the value, if the sensor has any."""
+        status = self._status
+        attributes = self.entity_description.attributes
+        return attributes(status) if status and attributes else None
+
+    @property
+    @override
     def native_value(self) -> StateType | datetime:
         """Return the value, or None if the device did not report it."""
         status = self._status
@@ -486,8 +417,7 @@ def async_add_status_entities(
 ) -> None:
     """Add the status entities once the first status answer has arrived.
 
-    Per-uploader and per-integration-log sensors are added whenever a later
-    answer shows one that is new.
+    Per-uploader sensors are added whenever a later answer shows a new uploader.
 
     ``sensors`` picks the sensor platform (True) or the binary sensor platform.
     Nothing is added when the device never answered (the status read failed or
@@ -516,8 +446,8 @@ def async_add_status_entities(
                     StatusBinarySensor(coordinator, d, mac) for d in BINARY_SENSORS
                 ]
         if sensors:
-            # Uploaders and integration logs depend on the device's setup, so
-            # they are added as they show up in an answer.
+            # Uploaders depend on the device's setup, so they are added as
+            # they show up in an answer.
             for item, description in dynamic_descriptions(status):
                 if description.key not in known:
                     known.add(description.key)
