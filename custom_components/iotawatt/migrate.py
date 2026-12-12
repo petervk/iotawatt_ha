@@ -15,6 +15,11 @@ Those output IDs are rewritten to this fork's ``{MAC}_Output_{name}``, so the
 entities keep their entity ID, settings and history. Entities those forks had
 and this one does not (lifetime, live, device status) are left alone.
 
+Entries made before the setup flow set a unique ID have none. On setup they are
+given the device's MAC address, as new entries are (docs/fixes.md). If another
+entry already has that MAC (two old entries for one device), this one is left
+without, so both keep loading.
+
 The migration is safe to run on every start: it only rewrites registry entries
 whose unique ID still has an old format, and it never deletes anything.
 """
@@ -82,3 +87,25 @@ def async_migrate_unique_ids(
             new_id,
         )
         registry.async_update_entity(entity_entry.entity_id, new_unique_id=new_id)
+
+
+@callback
+def async_set_entry_unique_id(
+    hass: HomeAssistant, entry: ConfigEntry, mac: str | None
+) -> None:
+    """Give an entry without a unique ID the device's MAC address; never fails."""
+    if entry.unique_id is not None or not mac:
+        return
+    mac = mac.upper()
+    if any(
+        other.unique_id == mac
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ):
+        _LOGGER.warning(
+            "Not setting the unique ID of %s: another entry already uses this "
+            "device's MAC address. Remove the duplicate entry",
+            entry.title,
+        )
+        return
+    hass.config_entries.async_update_entry(entry, unique_id=mac)

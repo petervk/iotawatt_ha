@@ -96,12 +96,13 @@ async def test_two_old_entries_for_one_device_both_load(hass: HomeAssistant) -> 
     first = _old_entry(hass, "old.local")
     second = _old_entry(hass, "twin.local")
 
+    # Setting up the domain loads every entry of it.
     await hass.config_entries.async_setup(first.entry_id)
-    await hass.async_block_till_done()
-    await hass.config_entries.async_setup(second.entry_id)
     await hass.async_block_till_done()
 
     assert first.state is ConfigEntryState.LOADED
     assert second.state is ConfigEntryState.LOADED
-    assert first.unique_id == "AABBCCDDEE01"
-    assert second.unique_id is None
+    assert sorted(str(e.unique_id) for e in (first, second)) == [
+        "AABBCCDDEE01",
+        "None",
+    ]

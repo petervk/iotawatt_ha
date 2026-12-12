@@ -94,9 +94,9 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **The problem.** The setup flow gave each entry no unique ID, so the same IoTaWatt could be added again (for example once by name and once by IP address), giving duplicate sensors.
 
-**What happens now.** When a new IoTaWatt is added, its MAC address (read from the device while checking the connection) becomes the entry's unique ID. Adding a device that is already set up stops with "already configured". Entries added before this change have no unique ID yet; they are not affected, and don't block a duplicate until they get one (tracked in the quality-scale issue #83).
+**What happens now.** When a new IoTaWatt is added, its MAC address (read from the device while checking the connection) becomes the entry's unique ID. Adding a device that is already set up stops with "already configured". Entries added before this change get the same ID the next time they load (`async_set_entry_unique_id` in `migrate.py`); setup never fails because of it. If two old entries point at the same device, the first to load takes the MAC and the other stays without one (a warning is logged), so both keep working; remove the duplicate entry.
 
-**How it is tested.** `tests/test_config_flow.py`: a new entry's unique ID is the device's MAC, the same device under another host name is refused, and two different devices are both added.
+**How it is tested.** `tests/test_config_flow.py`: a new entry's unique ID is the device's MAC, the same device under another host name is refused, and two different devices are both added. `tests/test_entry_unique_id.py`: an old entry without an ID loads and gets the MAC, an entry that has one is untouched, a device that reports no MAC still loads, and two old entries for one device both load with only one taking the MAC.
 
 ## Gentler polling (a stopgap until the library does it)
 

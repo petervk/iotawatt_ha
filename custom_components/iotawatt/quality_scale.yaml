@@ -36,9 +36,7 @@ rules:
   runtime-data: done
   test-before-configure: done
   test-before-setup: done
-  unique-config-entry:
-    status: todo
-    comment: "The setup flow sets no unique ID yet (#65)."
+  unique-config-entry: done
   # Silver
   action-exceptions:
     status: done
