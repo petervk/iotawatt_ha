@@ -11,6 +11,15 @@ Only when something changes for users (a fix, a feature, a new supported Home As
 1. Set the `version` in `custom_components/iotawatt/manifest.json` in a small release-prep PR, and merge it before publishing. Feature and fix PRs leave it alone, so it only changes when Peter is about to release. Plain SemVer: a major number only when the minimum Home Assistant in `hacs.json` is raised, a minor number for new features, ports and removed entities, a patch number for fixes only. The **Release check** workflow fails if the tag and this version differ, so a forgotten bump is caught.
 2. Remove any "not released yet" note from `README.md` or `docs/`.
 3. List every PR merged since the last release tag (`git log <last tag>..main`). The notes must cover all of them.
+4. Run the **Docker HA check** and see it green before publishing (see below).
+
+## Docker HA check
+
+The **Docker HA check** workflow (`.github/workflows/docker-ha.yml`, `tools/docker_ha_check.py`) starts the real Home Assistant container, mounts the integration, adds it through the setup flow against the fake IoTaWatt (the recorded 14-circuit device), and checks that every input and output became a sensor with a sensible state. It takes 3 to 5 minutes. It is not a required check, so it never blocks a merge.
+
+- **Before every release:** Actions tab → **Docker HA check** → **Run workflow** → leave the image tag at `stable` → run. Publish only when it is green. It also runs by itself on a release-prep PR (any PR that changes `manifest.json`), so a green check on that PR counts.
+- **When a Home Assistant beta appears (Thursday beta-watch):** run it with the image tag `beta`, or a version such as `2027.1.0b3`, to see the fork work in the real beta.
+- A red run: open it and read the "PROBLEM" lines and the Home Assistant log lines at the end. Voltage sensors have no state because they are disabled by default; that is expected.
 
 ## The release
 

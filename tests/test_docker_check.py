@@ -42,6 +42,11 @@ def test_a_missing_series_is_reported() -> None:
     assert problems == ["no entity for 'output_16'"]
 
 
+def test_voltage_without_an_entity_is_fine() -> None:
+    """Voltage sensors are disabled by default, so they have no state."""
+    assert _tool().judge(GOOD[1:], SERIES) == []
+
+
 def test_unavailable_state_is_reported() -> None:
     states = [
         *GOOD[:1],

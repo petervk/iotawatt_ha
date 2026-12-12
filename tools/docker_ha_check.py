@@ -38,7 +38,8 @@ def judge(states: list[dict], series: list[tuple[str, str]]) -> list[str]:
     """Return what is wrong with the entities; an empty list means all good.
 
     ``series`` is the device's (name, unit) list. Every series needs at least
-    one sensor whose id or name contains it, none of them may be unavailable
+    one sensor whose id or name contains it (a voltage may have none, as those
+    are disabled by default), none of them may be unavailable
     or unknown, and a voltage must be a plausible mains voltage.
     """
     problems: list[str] = []
@@ -53,6 +54,8 @@ def judge(states: list[dict], series: list[tuple[str, str]]) -> list[str]:
                 or name.lower() in s["attributes"].get("friendly_name", "").lower()
             )
         ]
+        if not matches and unit == "Volts":
+            continue  # voltage sensors are disabled by default
         if not matches:
             problems.append(f"no entity for '{name}'")
             continue
