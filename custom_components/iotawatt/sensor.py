@@ -40,6 +40,9 @@ from .unique_id import sensor_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
+# Entities only read the coordinator's data, so updates need no limit.
+PARALLEL_UPDATES = 0
+
 # Seconds between two warnings about rejected readings of the same sensor.
 REJECTION_WARNING_INTERVAL = 3600
 

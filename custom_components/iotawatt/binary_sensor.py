@@ -9,6 +9,9 @@ from .diagnostic_entities import (
     async_add_status_entities,
 )
 
+# Entities only read the coordinator's data, so updates need no limit.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
