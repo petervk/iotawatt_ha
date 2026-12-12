@@ -162,7 +162,9 @@ async def run(image: str, wait: int) -> int:
     await device.start()
     series = [(s.name, s.unit) for s in device.series]
     print(f"Fake IoTaWatt on {device.host} with {len(series)} series.")
-    with tempfile.TemporaryDirectory() as config:
+    # Home Assistant (root in the container) writes files here that we may not
+    # delete, so cleaning up is best effort.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as config:
         (Path(config) / "configuration.yaml").write_text(
             "default_config:\nlogger:\n  default: warning\n  logs:\n"
             "    custom_components.iotawatt: debug\n"
@@ -193,6 +195,8 @@ async def run(image: str, wait: int) -> int:
             print(
                 f"{len(sensors)} sensors in Home Assistant; {len(problems)} problems."
             )
+            for state in sensors:
+                print(f"  {state['entity_id']} = {state['state']}")
             for problem in problems:
                 print("PROBLEM:", problem)
             return 1 if problems else 0
