@@ -38,10 +38,10 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 - `main` is stable: releases are cut from it and users only get what a release contains. Fixes and improvements for current Home Assistant go to `main` first.
 - `next` holds work that only suits the next Home Assistant release (for example everything under "Pending upstream changes"), including a raised `homeassistant` in `hacs.json`. PRs for that work target `next`, and CI runs on it like on `main`.
-- Never cherry-pick. After anything lands on `main`, merge `main` into `next` (one direction only) so they stay in step.
+- Never cherry-pick. After anything lands on `main`, `main` is merged into `next` (one direction only) so they stay in step. `sync-next.yml` does this automatically on every push to `main`: it opens or updates a PR "Merge main into next" (a draft titled "CONFLICTS" if main and next touch the same lines; fix those on branch `sync/main-into-next`). Because PRs are squash-merged, `git log next..main` is never empty; compare content (`git diff next main`), or just look for that PR. Don't open sync PRs by hand unless the workflow is broken.
 - When that Home Assistant release is out and Peter has retested, open a PR from `next` to `main` (squash-merged like all PRs), then release as usual. Afterwards delete `next` and make a fresh one from `main` when new next-release work appears.
 - `beta-watch.yml` tests `next` when it exists. The scheduled workflows, this file and the "Pending upstream changes" list are read from `main`, so keep them in step on both.
-- When asked to set up or update `next` or to merge `main` into it, do that with a PR to `next`, never a direct push.
+- Never push to `next` directly: everything reaches it by PR. The sync workflow needs the repo secret `SYNC_TOKEN` (setup in `docs/RELEASING.md`); if it fails, tell Peter.
 
 ## Code map (`custom_components/iotawatt/`)
 

@@ -29,3 +29,18 @@ https://github.com/petervk/iotawatt_ha/releases/new?tag=X.Y.Z&target=main&title=
 ## After publishing
 
 The **Release check** workflow compares the tag with the `manifest.json` version. If it fails, fix the version in a PR and publish the next patch version. A ruleset protects release tags, so don't try to move or reuse one.
+
+## Keeping `next` in step with `main` (one-time setup)
+
+`sync-next.yml` opens a "Merge main into next" PR after every push to `main`. It needs a token, because PRs opened with GitHub's built-in token don't start the required checks. Peter does this once (about five minutes):
+
+1. GitHub → profile picture → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+2. Name: `iotawatt_ha sync`. Expiration: 1 year (put a reminder in the calendar; the workflow fails with a clear error when it expires). Resource owner: `petervk`.
+3. **Repository access** → **Only select repositories** → `iotawatt_ha`.
+4. **Repository permissions**: **Contents** Read and write, **Pull requests** Read and write, **Workflows** Read and write (needed when main changes a workflow file). **Metadata** stays Read-only. Everything else stays "No access".
+5. **Generate token** and copy it. Never paste it into a chat.
+6. In the repo: **Settings** → **Secrets and variables** → **Actions** → **New repository secret**. Name `SYNC_TOKEN`, value: the token. **Add secret**.
+7. Repo **Settings** → **Actions** → **General** → **Workflow permissions** → tick **Allow GitHub Actions to create and approve pull requests** → **Save**.
+8. **Actions** tab → **Sync next** → **Run workflow** to try it.
+
+The PR it opens is merged like any other (Squash and merge, after CI is green). If it is titled "CONFLICTS", main and next changed the same lines: ask a Claude session to resolve it on the branch `sync/main-into-next`.
