@@ -50,6 +50,9 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `coordinator.py` — `IotawattUpdater`, the 30-second update, with one retry before sensors go unavailable.
 - `entity.py` — `IotawattEntity`, the base class of every entity: coordinator link, `has_entity_name` and the device (found by MAC address).
 - `sensor.py` — sensor entities, `last_reset`, rejecting impossible readings.
+- `device_status.py` — reads the device's `/status` page every 5 minutes (one small request) for the diagnostic entities.
+- `diagnostic_entities.py` — the diagnostic sensors and the connection and clock battery binary sensors fed by `device_status.py`.
+- `binary_sensor.py` — platform file for those binary sensors.
 - `unique_id.py` — unique IDs: core's format for inputs, MAC plus name for outputs (the fork's main change).
 - `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
 - `missing.py` — keeps sensors that briefly vanish from the device's answer (stopgap for core).
@@ -60,7 +63,8 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `retired.py` — deletes diagnostic entities folded away after 2.9.x from the entity registry (delete it once nobody upgrades from 2.9.x).
 - `button.py` — the restart button (off by default; the only `/command` action offered).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.
-- `const.py`, `manifest.json`, `translations/`.
+- `quality_scale.yaml` — the self-assessed quality-scale rules (see "Docs and commits").
+- `const.py`, `manifest.json`, `icons.json` (icons by translation key), `translations/`, `brand/` (the integration's icon).
 
 ## Pending upstream changes
 
@@ -77,7 +81,7 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 - Test behaviour through Home Assistant (`pytest-homeassistant`: config entries, entity registry, states, the real recorder where statistics matter), not internal details.
 - Expected values are literals or come from `docs/fixes.md`, never recomputed the way the code does it.
 - Fake only the device or the library's HTTP answers, not this integration's own classes.
-- `tests/fake_iotawatt/` is a fake IoTaWatt that serves the device's HTTP API (digest login, `/status`, `/query`, `/command?restart`) with a `Fault` list for known failure modes. Use the `fake_iotawatt` fixture and `tests/test_fake_device.py` for end-to-end checks where the real library runs. Keep its answers in step with the firmware source (`Firmware/IotaWatt/webServer.cpp`, `CSVquery.cpp`); its data is made up, and any real recording must have the MAC, network name, IP and device name removed first. `FakeIotawatt.from_recording()` (fixture `fake_recorded_iotawatt`) answers like a real 14-circuit device recorded on 2026-12-12 (`tests/fake_iotawatt/recordings/`, firmware 02_08_03, names and addresses replaced). To record another device, run the read-only requests listed at the top of `tools/scrub_capture.py` (never `iotamsgs.txt`), then `py tools/scrub_capture.py RAW_DIR OUT_DIR`, which stops if anything real is left; `tests/test_recordings.py` also checks the recordings. Tracked in issue #107. `tools/docker_ha_check.py` reuses the recording for the Docker HA check (issue #117); its judging step is tested in `tests/test_docker_check.py`.
+- `tests/fake_iotawatt/` is a fake IoTaWatt that serves the device's HTTP API (digest login, `/status`, `/query`, `/command?restart`) with a `Fault` list for known failure modes. Use the `fake_iotawatt` fixture and `tests/test_fake_device.py` for end-to-end checks where the real library runs. Keep its answers in step with the firmware source (`Firmware/IotaWatt/webServer.cpp`, `CSVquery.cpp`); its data is made up, and any real recording must have the MAC, network name, IP and device name removed first. `FakeIotawatt.from_recording()` (fixture `fake_recorded_iotawatt`) answers like a real 14-circuit device recorded on 2026-12-12 (`tests/fake_iotawatt/recordings/`, firmware 02_08_03, names and addresses replaced). To record another device, run the read-only requests listed at the top of `tools/scrub_capture.py` (never `iotamsgs.txt`), then `py tools/scrub_capture.py RAW_DIR OUT_DIR`, which stops if anything real is left; `tests/test_recordings.py` also checks the recordings. `tools/docker_ha_check.py` reuses the recording for the Docker HA check; its judging step is tested in `tests/test_docker_check.py`.
 - Each fix in `docs/fixes.md` says how it is tested; keep that line true.
 
 ## Bugs
@@ -98,7 +102,7 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 
 ## Docs and commits
 
-- `custom_components/iotawatt/quality_scale.yaml` tracks every Home Assistant quality-scale rule as `done`, `todo` or `exempt` (with a reason). When a change meets, breaks or exempts a rule, update that file in the same PR; `tests/test_quality_scale.py` checks it stays complete.
+- `custom_components/iotawatt/quality_scale.yaml` tracks every Home Assistant quality-scale rule as `done`, `todo` or `exempt` (with a reason). When a change meets, breaks or exempts a rule, update that file in the same PR; `tests/test_quality_scale.py` checks it stays complete. The README's tier claim and badge (Bronze today) are added only after Peter closes that tier's "Validate" issue, and always say "self-assessed".
 - When behaviour changes, update `README.md`, `docs/fixes.md` and, if an entity is added, removed or changes unit, default or interval, `docs/entities.md` (and this file, if a rule or the code map changes) in the same PR.
 - Don't change `version` in `manifest.json` in a feature, fix or docs PR. Peter decides the number when he is about to publish, and release prep sets it (see `docs/RELEASING.md`). Say in the PR description whether users get a change, so release prep knows a release is due and whether it is a patch, minor or major.
 - **Closing issues:** GitHub only closes an issue from a PR merged into `main`, and only for a keyword written right before the issue number. Start the PR description with `Closes #N` for every issue the PR finishes (one keyword per issue: `Closes #80, closes #81`, not `Closes #80, #81`). Use `Part of #N` for a parent issue that has other children still open; that does not close it. Close a parent by hand, with a comment linking the PRs, once its last child is done. PRs into `next` never auto-close: close those issues by hand after merging. After merging, check the issues you meant to finish are closed.
