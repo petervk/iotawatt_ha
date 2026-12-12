@@ -64,7 +64,7 @@ ENTITY_DESCRIPTION_KEY_MAP: dict[str, IotaWattSensorEntityDescription] = {
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         state_class=SensorStateClass.MEASUREMENT,
         device_class=SensorDeviceClass.FREQUENCY,
-        icon="mdi:flash",
+        translation_key="frequency",
         entity_registry_enabled_default=False,
     ),
     "PF": IotaWattSensorEntityDescription(
@@ -105,7 +105,7 @@ ENTITY_DESCRIPTION_KEY_MAP: dict[str, IotaWattSensorEntityDescription] = {
         key="VARh",
         native_unit_of_measurement=VOLT_AMPERE_REACTIVE_HOURS,
         state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:flash",
+        translation_key="reactive_energy",
         entity_registry_enabled_default=False,
     ),
     "Volts": IotaWattSensorEntityDescription(
