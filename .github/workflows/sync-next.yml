@@ -108,12 +108,12 @@ jobs:
             title="CONFLICTS: Merge main into next"
             body=$(printf '%s\n\n%s\n\n```\n%s\n```\n' \
               "Main and next changed the same lines in:" "$conflicted" "$stat")
-            body="$body"$'\n\n'"The conflict markers are committed on \`$branch\`, so CI fails on purpose. Fix them on that branch (keep next's minimum Home Assistant in hacs.json, its version number and its removals, e.g. missing.py), then mark the PR ready and rename it."
+            body="**When it is fixed and green, merge it with \"Create a merge commit\", NOT squash.**"$'\n\n'"$body"$'\n\n'"The conflict markers are committed on \`$branch\`, so CI fails on purpose. Fix them on that branch (keep next's minimum Home Assistant in hacs.json, its version number and its removals, e.g. missing.py), then mark the PR ready and rename it."
             draft=true
           else
             title="Merge main into next"
             body=$(printf '%s\n\n```\n%s\n```\n\n%s' \
-              "Automatic sync: brings what is new on main into next. Merge it with Squash and merge once CI is green." "$stat" \
+              "**Merge this PR with \"Create a merge commit\" (green button drop-down), NOT squash**, once CI is green. A squash loses the link to main and the same conflicts come back. Automatic sync: brings what is new on main into next." "$stat" \
               "Opened by .github/workflows/sync-next.yml.")
             draft=false
           fi
