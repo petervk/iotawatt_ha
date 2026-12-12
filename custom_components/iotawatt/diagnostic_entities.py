@@ -196,34 +196,6 @@ BINARY_SENSORS: tuple[StatusBinarySensorDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value=lambda s: s.low_battery,
     ),
-    StatusBinarySensorDescription(
-        key="daylight_saving",
-        translation_key="daylight_saving",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.dst_allowed,
-    ),
-    StatusBinarySensorDescription(
-        key="admin_password_set",
-        translation_key="admin_password_set",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.admin_password_set,
-    ),
-    StatusBinarySensorDescription(
-        key="user_password_set",
-        translation_key="user_password_set",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.user_password_set,
-    ),
-    StatusBinarySensorDescription(
-        key="local_access",
-        translation_key="local_access",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-        value=lambda s: s.local_access,
-    ),
 )
 
 

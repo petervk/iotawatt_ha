@@ -85,23 +85,6 @@
       },
       "clock_battery_low": {
         "name": "Clock battery low"
-      },
-      "daylight_saving": {
-        "name": "Daylight saving allowed"
-      },
-      "admin_password_set": {
-        "name": "Admin password set"
-      },
-      "user_password_set": {
-        "name": "User password set"
-      },
-      "local_access": {
-        "name": "Local access without password"
-      }
-    },
-    "button": {
-      "restart": {
-        "name": "Restart"
       }
     },
     "button": {
