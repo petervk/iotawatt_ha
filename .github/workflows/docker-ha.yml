@@ -15,8 +15,6 @@
 name: Docker HA check
 
 on:
-  push:
-    branches: [docker-ha-check] # TEMPORARY
   workflow_dispatch:
     inputs:
       image_tag:
