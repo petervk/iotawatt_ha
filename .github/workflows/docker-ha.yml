@@ -1,0 +1,47 @@
+# Optional check in a real Home Assistant container (issue #117).
+#
+# The unit tests run inside pytest-homeassistant. This one starts the real
+# Home Assistant image, mounts this repo's integration, adds it through the
+# real setup flow against the fake IoTaWatt (the recorded device in
+# tests/fake_iotawatt), and checks that every input and output became a sensor
+# with a sensible state. It takes about 3 to 5 minutes.
+#
+# It is NOT a required check: the required jobs are "tests", "hassfest" and
+# "hacs" in ci.yml. Run it by hand before publishing a release (Actions tab,
+# "Docker HA check", Run workflow), or when a Home Assistant beta appears: put
+# the image tag in the box, for example "beta" or "2027.1.0b3". It also runs
+# on pull requests that change the integration's version, which is what
+# release prep does.
+name: Docker HA check
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Home Assistant image tag: stable (default), beta, or a version such as 2027.1.0b3"
+        required: false
+        default: "stable"
+  pull_request:
+    paths:
+      - custom_components/iotawatt/manifest.json
+
+permissions:
+  contents: read
+
+jobs:
+  docker-ha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install aiohttp
+      - name: Run Home Assistant in Docker against the fake IoTaWatt
+        shell: bash # with pipefail, so a failure is not hidden by tee
+        env:
+          TAG: ${{ inputs.image_tag || 'stable' }}
+        run: |
+          echo "Image: ghcr.io/home-assistant/home-assistant:$TAG" >> "$GITHUB_STEP_SUMMARY"
+          python tools/docker_ha_check.py --image "ghcr.io/home-assistant/home-assistant:$TAG" | tee -a "$GITHUB_STEP_SUMMARY"

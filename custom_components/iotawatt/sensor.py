@@ -40,6 +40,9 @@ from .unique_id import sensor_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
+# Entities only read the coordinator's data, so updates need no limit.
+PARALLEL_UPDATES = 0
+
 # Seconds between two warnings about rejected readings of the same sensor.
 REJECTION_WARNING_INTERVAL = 3600
 
@@ -64,7 +67,7 @@ ENTITY_DESCRIPTION_KEY_MAP: dict[str, IotaWattSensorEntityDescription] = {
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         state_class=SensorStateClass.MEASUREMENT,
         device_class=SensorDeviceClass.FREQUENCY,
-        icon="mdi:flash",
+        translation_key="frequency",
         entity_registry_enabled_default=False,
     ),
     "PF": IotaWattSensorEntityDescription(
@@ -105,7 +108,7 @@ ENTITY_DESCRIPTION_KEY_MAP: dict[str, IotaWattSensorEntityDescription] = {
         key="VARh",
         native_unit_of_measurement=VOLT_AMPERE_REACTIVE_HOURS,
         state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:flash",
+        translation_key="reactive_energy",
         entity_registry_enabled_default=False,
     ),
     "Volts": IotaWattSensorEntityDescription(
@@ -165,6 +168,7 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
     """Defines a IoTaWatt Energy Sensor."""
 
     entity_description: IotaWattSensorEntityDescription
+    _attr_has_entity_name = True
 
     def __init__(
         self,
