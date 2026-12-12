@@ -95,6 +95,7 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 
 ## Docs and commits
 
+- `custom_components/iotawatt/quality_scale.yaml` tracks every Home Assistant quality-scale rule as `done`, `todo` or `exempt` (with a reason). When a change meets, breaks or exempts a rule, update that file in the same PR; `tests/test_quality_scale.py` checks it stays complete.
 - When behaviour changes, update `README.md`, `docs/fixes.md` and, if an entity is added, removed or changes unit, default or interval, `docs/entities.md` (and this file, if a rule or the code map changes) in the same PR.
 - Don't change `version` in `manifest.json` in a feature, fix or docs PR. Peter decides the number when he is about to publish, and release prep sets it (see `docs/RELEASING.md`). Say in the PR description whether users get a change, so release prep knows a release is due and whether it is a patch, minor or major.
 - Comments and docstrings: PEP 257 docstrings on every public module, class and function (ruff's `D` rules enforce it, as in core). Code the fork shares with core keeps core's wording; mark fork differences with a short `# Fork change:` comment that points to `docs/fixes.md`. Fork-only modules explain at the top what they do, why, and when to delete them. Say plainly when a number is a guess.
