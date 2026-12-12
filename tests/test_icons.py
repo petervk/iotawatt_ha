@@ -17,6 +17,7 @@ from custom_components.iotawatt import diagnostic_entities, sensor
 from custom_components.iotawatt.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.icon import async_get_icons
 
 COMPONENT = Path(sensor.__file__).parent
 MAC = "AABBCCDDEEFF"
@@ -76,13 +77,17 @@ async def test_frequency_and_reactive_energy_keep_their_flash_icon(
     assert watts is not None
     assert hass.states.get(hz.entity_id).name == "IoTaWatt mains_hz"
     # The icon the user sees is unchanged...
-    assert hass.states.get(hz.entity_id).attributes["icon"] == "mdi:flash"
-    assert hass.states.get(varh.entity_id).attributes["icon"] == "mdi:flash"
-    assert "icon" not in hass.states.get(watts.entity_id).attributes
-    # ...but now comes from icons.json through a translation key.
+    # ...but now comes from icons.json through a translation key, which is
+    # how the frontend looks it up.
     assert hz.translation_key == "frequency"
     assert varh.translation_key == "reactive_energy"
     assert watts.translation_key is None
+    icons = await async_get_icons(hass, "entity", integrations=[DOMAIN])
+    sensor_icons = icons[DOMAIN]["sensor"]
+    assert sensor_icons[hz.translation_key]["default"] == "mdi:flash"
+    assert sensor_icons[varh.translation_key]["default"] == "mdi:flash"
+    # Nothing sets an icon on the state itself, so the translation is used.
+    assert "icon" not in hass.states.get(hz.entity_id).attributes
 
 
 def test_no_icon_is_set_in_code() -> None:

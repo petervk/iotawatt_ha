@@ -85,8 +85,8 @@ rules:
     status: todo
     comment: "The restart button raises untranslated messages (#73)."
   icon-translations:
-    status: todo
-    comment: "Icons are set in code, not icons.json (#72)."
+    status: done
+    comment: "The only icons the integration sets (mdi:flash on frequency and reactive-energy sensors) are in icons.json by translation key; no description sets an icon in code."
   reconfiguration-flow:
     status: todo
     comment: "There is no reconfigure flow yet (#71)."
