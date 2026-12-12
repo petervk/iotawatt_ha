@@ -26,15 +26,15 @@ from homeassistant.const import (
     UnitOfReactivePower,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import VOLT_AMPERE_REACTIVE_HOURS
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .diagnostic_entities import async_add_status_entities
+from .entity import IotawattEntity
 from .limits import is_plausible, is_plausible_reset
 from .unique_id import sensor_unique_id
 
@@ -164,11 +164,10 @@ async def async_setup_entry(
     async_add_status_entities(config_entry, async_add_entities, sensors=True)
 
 
-class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
+class IotaWattSensor(IotawattEntity[IotawattUpdater], SensorEntity):
     """Defines a IoTaWatt Energy Sensor."""
 
     entity_description: IotaWattSensorEntityDescription
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -177,18 +176,12 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
         entity_description: IotaWattSensorEntityDescription,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator=coordinator)
-
         self._key = key
-        data = self._sensor_data
+        data = coordinator.data["sensors"][key]
+        super().__init__(coordinator, data.hub_mac_address)
         # Fork change: outputs also get a unique ID (and so a device); see
         # unique_id.py. Inputs are identical to Home Assistant core.
         self._attr_unique_id = sensor_unique_id(data)
-        self._attr_device_info = dr.DeviceInfo(
-            connections={(dr.CONNECTION_NETWORK_MAC, data.hub_mac_address)},
-            manufacturer="IoTaWatt",
-            model="IoTaWatt",
-        )
         self.entity_description = entity_description
         self._last_rejection_warning: float | None = None
         self._update_last_reset()

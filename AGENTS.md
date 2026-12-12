@@ -48,6 +48,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 - `__init__.py` — setup and unload; runs the library check and unique-ID migration first.
 - `coordinator.py` — `IotawattUpdater`, the 30-second update, with one retry before sensors go unavailable.
+- `entity.py` — `IotawattEntity`, the base class of every entity: coordinator link, `has_entity_name` and the device (found by MAC address).
 - `sensor.py` — sensor entities, `last_reset`, rejecting impossible readings.
 - `unique_id.py` — unique IDs: core's format for inputs, MAC plus name for outputs (the fork's main change).
 - `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
