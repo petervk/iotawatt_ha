@@ -1,8 +1,8 @@
-"""Removes diagnostic entities that were folded away in version 2.10.0.
+"""Removes diagnostic entities that were folded away after version 2.9.x.
 
 Fork-only module. Versions 2.8.0 to 2.9.x created some diagnostic entities
 that overlapped or described settings that never change (uptime, the second
-data log delay, the password flags and so on). From 2.10.0 their values are
+data log delay, the password flags and so on). From the next release their values are
 attributes of other sensors or are in the diagnostics download. Home Assistant
 would keep the old entries as "no longer provided" ones, so they are deleted
 here, once per start. Only entities of this integration whose unique ID is one

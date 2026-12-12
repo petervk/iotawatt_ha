@@ -55,7 +55,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
 - `config_flow.py` — setup, and asking for a new password (reauth).
-- `retired.py` — deletes diagnostic entities folded away in 2.10.0 from the entity registry (delete it once nobody upgrades from 2.9.x).
+- `retired.py` — deletes diagnostic entities folded away after 2.9.x from the entity registry (delete it once nobody upgrades from 2.9.x).
 - `button.py` — the restart button (off by default; the only `/command` action offered).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.
 - `const.py`, `manifest.json`, `translations/`.
@@ -64,7 +64,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 Planned work that waits for a Home Assistant release. Each line starts with the release month in square brackets. `beta-watch.yml` copies the lines for a beta's month into its issue, and opens that issue even if tests pass. When asked to prepare the fork for a release, do every line for that month. Delete the line once done.
 
-- [2027.1] **Drop `missing.py`.** Core PR #197169 (core issue #197159, closed by a core maintainer) makes core recreate an entity that vanished for one update, and the entity registry gives back its ID, name and history. Core declined delayed removal. Steps: (1) test against the 2027.1 beta that a one-update gap no longer loses the entity, its history or its name, for both inputs and outputs (the fork's outputs have unique IDs; confirm core's fix covers them); (2) if yes, delete `missing.py`, its tests and its use in the coordinator and sensor code; (3) remove the "briefly disappear" bullet in `README.md` and the matching section in `docs/fixes.md`, and drop `missing.py` from the code map above; (4) bump `version` in `manifest.json`, because users get a change; (5) raise `homeassistant` in `hacs.json` to 2027.1 only with Peter's OK, otherwise keep `missing.py` for older versions and only skip it on 2027.1 and newer. Until then **keep `missing.py`: 2026.12 and older still need it.** Peter retests on his own system once 2027.1 is out and he has updated.
+- [2027.1] **Drop `missing.py`.** Core PR #197169 (core issue #197159, closed by a core maintainer) makes core recreate an entity that vanished for one update, and the entity registry gives back its ID, name and history. Core declined delayed removal. Steps: (1) test against the 2027.1 beta that a one-update gap no longer loses the entity, its history or its name, for both inputs and outputs (the fork's outputs have unique IDs; confirm core's fix covers them); (2) if yes, delete `missing.py`, its tests and its use in the coordinator and sensor code; (3) remove the "briefly disappear" bullet in `README.md` and the matching section in `docs/fixes.md`, and drop `missing.py` from the code map above; (4) say in the PR that users get a change, so a release is due; (5) raise `homeassistant` in `hacs.json` to 2027.1 only with Peter's OK, otherwise keep `missing.py` for older versions and only skip it on 2027.1 and newer. Until then **keep `missing.py`: 2026.12 and older still need it.** Peter retests on his own system once 2027.1 is out and he has updated.
 
 ## Test-driven development
 
@@ -96,7 +96,7 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 ## Docs and commits
 
 - When behaviour changes, update `README.md`, `docs/fixes.md` and, if an entity is added, removed or changes unit, default or interval, `docs/entities.md` (and this file, if a rule or the code map changes) in the same PR.
-- A PR that changes what users get bumps `version` in `manifest.json`. Docs, CI and test-only PRs don't.
+- Don't change `version` in `manifest.json` in a feature, fix or docs PR. Peter decides the number when he is about to publish, and release prep sets it (see `docs/RELEASING.md`). Say in the PR description whether users get a change, so release prep knows a release is due and whether it is a patch, minor or major.
 - Comments and docstrings: PEP 257 docstrings on every public module, class and function (ruff's `D` rules enforce it, as in core). Code the fork shares with core keeps core's wording; mark fork differences with a short `# Fork change:` comment that points to `docs/fixes.md`. Fork-only modules explain at the top what they do, why, and when to delete them. Say plainly when a number is a guess.
 - Plain-English commit messages: a short summary line, then what changed and why.
 - **Credit on GitHub:** GitHub's Contributors list ignores merge commits and any author email not linked to a GitHub account. Author every commit as `Peter Vander Klippe <peter.vk@gmail.com>` (`git -c user.name=... -c user.email=...`), and keep Claude as a `Co-Authored-By` line. Commits left with the default `Claude <noreply@anthropic.com>` author are credited to the `claude` account instead of Peter, and merge commits count for no one. Never rewrite history to fix old commits (it breaks tags and releases).
