@@ -165,6 +165,7 @@ class IotaWattSensor(CoordinatorEntity[IotawattUpdater], SensorEntity):
     """Defines a IoTaWatt Energy Sensor."""
 
     entity_description: IotaWattSensorEntityDescription
+    _attr_has_entity_name = True
 
     def __init__(
         self,
