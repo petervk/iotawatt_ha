@@ -8,8 +8,8 @@ rules:
     comment: "The integration registers no service actions. The restart button is an entity."
   appropriate-polling: done
   brands:
-    status: exempt
-    comment: "Custom integration: brand images are not hosted in the home-assistant/brands repository."
+    status: done
+    comment: "The integration ships its own brand/icon.png (the IoTaWatt icon from the official IoTaWatt repository)."
   common-modules:
     status: todo
     comment: "coordinator.py and const.py exist, but there is no shared entity.py base class."

@@ -113,7 +113,7 @@ This integration is derived from the Home Assistant core IoTaWatt integration by
 
 The integration talks to the device through the [`ha-iotawattpy`](https://github.com/home-assistant-libs/iotawattpy) library by Greg Diehl and Stefan Agner (as listed on PyPI). Thanks to them and to everyone who maintains it.
 
-The IoTaWatt device and its firmware were created by Bob Lemaire. This is an unofficial community project and is not affiliated with IoTaWatt or Bob Lemaire. Please report problems here, not to them.
+The IoTaWatt device and its firmware were created by Bob Lemaire, and the integration's icon is the IoTaWatt icon from his repository. "IoTaWatt" is a trademark of IoTaWatt, Inc. This is an unofficial community project and is not affiliated with IoTaWatt or Bob Lemaire. Please report problems here, not to them.
 
 Parts of this code were written with Claude (Anthropic), under Peter's direction and review. See `NOTICE` for the full list of derived works.
 
