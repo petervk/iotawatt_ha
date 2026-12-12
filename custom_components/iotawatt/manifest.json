@@ -11,9 +11,5 @@
   "issue_tracker": "https://github.com/petervk/iotawatt_ha/issues",
   "loggers": ["iotawattpy"],
   "requirements": ["ha-iotawattpy>=0.3.0,<0.4"],
-<<<<<<< HEAD
   "version": "3.0.0"
-=======
-  "version": "2.9.1"
->>>>>>> origin/main
 }

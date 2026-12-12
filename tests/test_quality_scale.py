@@ -11,11 +11,6 @@ QUALITY_SCALE_FILE = (
     / "quality_scale.yaml"
 )
 STATUSES = {"done", "todo", "exempt"}
-<<<<<<< HEAD
-
-
-def _rules() -> dict:
-=======
 AGENTS_FILE = Path(__file__).parent.parent / "AGENTS.md"
 
 # Every rule of the Home Assistant quality scale (Bronze, Silver, Gold, Platinum).
@@ -112,7 +107,6 @@ MET_RULES = {
 
 
 def _rules() -> dict[str, str | dict[str, str]]:
->>>>>>> origin/main
     assert QUALITY_SCALE_FILE.exists(), "quality_scale.yaml is missing"
     return yaml.safe_load(QUALITY_SCALE_FILE.read_text())["rules"]
 
@@ -124,8 +118,6 @@ def test_file_lists_rules_with_a_valid_status() -> None:
     for name, rule in rules.items():
         status = rule if isinstance(rule, str) else rule["status"]
         assert status in STATUSES, f"{name} has status {status!r}"
-<<<<<<< HEAD
-=======
 
 
 def _status(rule: str | dict[str, str]) -> str:
@@ -155,4 +147,3 @@ def test_met_rules_stay_done() -> None:
 def test_agents_file_says_to_update_the_quality_scale_file() -> None:
     """The coding-agent notes tell agents to keep quality_scale.yaml current."""
     assert "quality_scale.yaml" in AGENTS_FILE.read_text()
->>>>>>> origin/main
