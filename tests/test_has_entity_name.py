@@ -163,3 +163,19 @@ async def test_a_channel_added_later_gets_the_same_style_of_entity_id(
     assert oven == "sensor.iotawatt_oven"
     assert registry.async_get(oven).has_entity_name is True
     assert _friendly_name(hass, oven) == "IoTaWatt oven"
+
+
+async def test_a_device_the_user_renamed_keeps_the_same_displayed_names(
+    hass: HomeAssistant,
+) -> None:
+    """Renaming the device in Home Assistant does not change the sensor names."""
+    entry = MockConfigEntry(domain=DOMAIN, title="IoTaWatt", data={"host": "x.local"})
+    entry.add_to_hass(hass)
+    ids = _seed_version_2_9(hass, entry, device_name_by_user="Utility Room")
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(_sensors())):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert ids["heat_pump"] == "sensor.iotawatt_heat_pump"
+    assert _friendly_name(hass, ids["heat_pump"]) == "Utility Room heat_pump"
+    assert _friendly_name(hass, ids["grid"]) == "Utility Room grid"
