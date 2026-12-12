@@ -4,6 +4,8 @@ A dependable, actively maintained IoTaWatt integration for Home Assistant. It is
 
 It is a community project, not part of Home Assistant, and is based on the built-in integration and the same library (`ha-iotawattpy`). Credit to the original authors is in [Credits](#credits).
 
+![Bronze](https://img.shields.io/badge/quality%20scale-bronze-cd7f32) Meets the Bronze rules of Home Assistant's integration quality scale (self-assessed; see [quality_scale.yaml](custom_components/iotawatt/quality_scale.yaml)).
+
 ## Why use this instead of the built-in integration or another fork
 
 - **Every sensor is manageable.** The built-in integration gives unique IDs only to inputs, so outputs can't be renamed, given an area or managed in the UI. Here, inputs and outputs all have unique IDs and sit on the IoTaWatt device.
