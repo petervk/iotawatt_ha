@@ -7,6 +7,7 @@ from .compat import async_check_library
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .device_status import DeviceStatusUpdater
 from .migrate import async_migrate_unique_ids
+from .retired import async_remove_retired_entities
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 
@@ -22,6 +23,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IotawattConfigEntry) -> 
     coordinator.device_status = DeviceStatusUpdater(hass, entry, coordinator)
     await coordinator.device_status.async_refresh()
     async_migrate_unique_ids(hass, entry, coordinator.data["sensors"])
+    async_remove_retired_entities(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
 
