@@ -1,0 +1,109 @@
+# Keeps the `next` branch up to date with `main`.
+#
+# On every push to main, this merges main into a copy of next and opens a pull
+# request "Merge main into next" (or updates the one that is already open). It
+# never pushes to next itself: Peter (or a session working for him) merges the
+# PR after CI is green. If next does not exist, or already contains everything
+# on main, it does nothing.
+#
+# If main and next changed the same lines, the PR is still opened, as a draft
+# titled "CONFLICTS", with the conflict markers committed. Those fail CI, so it
+# cannot be merged by accident; the conflicts have to be fixed on the branch
+# `sync/main-into-next`.
+#
+# It uses a personal access token (secret SYNC_TOKEN) instead of the built-in
+# GITHUB_TOKEN, because pull requests opened with GITHUB_TOKEN do not start the
+# required checks (tests, hassfest, hacs). See docs/RELEASING.md for the setup.
+name: Sync next
+
+on:
+  push:
+    branches: [main, next]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-next
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
+      - name: Merge main into next and open or update the PR
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Secret SYNC_TOKEN is missing. See docs/RELEASING.md."
+            exit 1
+          fi
+          if ! git show-ref --verify --quiet refs/remotes/origin/next; then
+            echo "No next branch: nothing to do."
+            exit 0
+          fi
+          branch=sync/main-into-next
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -B "$branch" origin/next
+
+          # Compare file contents, not history: PRs are squash-merged, so next
+          # never contains main's commits even when it has all their changes.
+          conflict=false
+          git merge --no-ff --no-commit origin/main || conflict=true
+          if [ "$conflict" = false ] && git diff --cached --quiet HEAD; then
+            echo "next already has everything on main."
+            git reset -q --hard origin/next
+            exit 0
+          fi
+          if [ "$conflict" = true ]; then
+            conflicted=$(git diff --name-only --diff-filter=U)
+            git add -A
+            git commit -q -m "Merge main into next (conflicts to resolve)"
+          else
+            git commit -q -m "Merge main into next"
+          fi
+          git push --force origin "$branch"
+
+          stat=$(git diff --stat origin/next HEAD | tail -n 30)
+          if [ "$conflict" = true ]; then
+            title="CONFLICTS: Merge main into next"
+            body=$(printf '%s\n\n%s\n\n```\n%s\n```\n' \
+              "Main and next changed the same lines in:" "$conflicted" "$stat")
+            body="$body"$'\n\n'"The conflict markers are committed on \`$branch\`, so CI fails on purpose. Fix them on that branch (keep next's minimum Home Assistant in hacs.json, its version number and its removals, e.g. missing.py), then mark the PR ready and rename it."
+            draft=true
+          else
+            title="Merge main into next"
+            body=$(printf '%s\n\n```\n%s\n```\n\n%s' \
+              "Automatic sync: brings what is new on main into next. Merge it with Squash and merge once CI is green." "$stat" \
+              "Opened by .github/workflows/sync-next.yml.")
+            draft=false
+          fi
+
+          existing=$(gh api "repos/$REPO/pulls?state=open&head=$OWNER:$branch&base=next" \
+            --jq '.[0] // empty | [.number, .draft] | @tsv' || true)
+          number=${existing%%$'\t'*}
+          was_draft=${existing##*$'\t'}
+          if [ -n "$existing" ] && [ "$was_draft" != "$draft" ]; then
+            # The state changed (conflict appeared or went away): start a fresh PR.
+            gh api -X PATCH "repos/$REPO/pulls/$number" -f state=closed >/dev/null
+            existing=""
+          fi
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/pulls/$number" -f title="$title" -f body="$body" >/dev/null
+            echo "Updated PR #$number."
+          else
+            number=$(gh api "repos/$REPO/pulls" -f title="$title" -f head="$branch" \
+              -f base=next -f body="$body" -F draft="$draft" --jq .number)
+            gh api -X POST "repos/$REPO/issues/$number/assignees" -f "assignees[]=$OWNER" >/dev/null || true
+            echo "Opened PR #$number."
+          fi

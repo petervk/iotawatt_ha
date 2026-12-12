@@ -54,8 +54,9 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 
 ## Installing
 
-Requires Home Assistant 2027.1 or newer.
+Requires Home Assistant 2027.1 or newer. This integration replaces the built-in IoTaWatt integration (it uses the same `iotawatt` domain), and Home Assistant asks you to confirm that when you install it.
 
+<!-- ha-marketplace:exclude-start -->
 1. As an administrator, go to **Settings → Marketplace** (formerly HACS) and select **Add from link**.
 2. Enter `https://github.com/petervk/iotawatt_ha` and select **Add**. If asked for the type, choose *Integration*.
 3. Open **IoTaWatt (unique IDs + other fixes)** and select **Install**. This integration replaces the built-in IoTaWatt integration (it uses the same `iotawatt` domain), and Home Assistant asks you to confirm that.
@@ -67,6 +68,7 @@ Back up Home Assistant before installing or updating.
 **Already using the built-in integration?** You don't need to remove it. Your existing IoTaWatt entry carries over, and inputs keep their history. Outputs are added to the IoTaWatt device. If you have a manual copy in `custom_components/iotawatt`, delete that folder first.
 
 **Updating:** new versions appear as an update in Home Assistant. Each release's notes on the [Releases page](https://github.com/petervk/iotawatt_ha/releases) list the changes and the minimum Home Assistant version.
+<!-- ha-marketplace:exclude-end -->
 
 ## Going back to the built-in integration
 
@@ -110,7 +112,7 @@ This integration is derived from the Home Assistant core IoTaWatt integration by
 
 The integration talks to the device through the [`ha-iotawattpy`](https://github.com/home-assistant-libs/iotawattpy) library by Greg Diehl and Stefan Agner (as listed on PyPI). Thanks to them and to everyone who maintains it.
 
-The IoTaWatt device and its firmware were created by Bob Lemaire. This is an unofficial community project and is not affiliated with IoTaWatt or Bob Lemaire. Please report problems here, not to them.
+The IoTaWatt device and its firmware were created by Bob Lemaire, and the integration's icon is the IoTaWatt icon from his repository. "IoTaWatt" is a trademark of IoTaWatt, Inc. This is an unofficial community project and is not affiliated with IoTaWatt or Bob Lemaire. Please report problems here, not to them.
 
 Parts of this code were written with Claude (Anthropic), under Peter's direction and review. See `NOTICE` for the full list of derived works.
 

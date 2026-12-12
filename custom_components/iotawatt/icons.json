@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "sensor": {
+      "frequency": {
+        "default": "mdi:flash"
+      },
+      "reactive_energy": {
+        "default": "mdi:flash"
+      }
+    }
+  }
+}

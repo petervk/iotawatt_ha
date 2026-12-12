@@ -38,10 +38,10 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 - `main` is stable: releases are cut from it and users only get what a release contains. Fixes and improvements for current Home Assistant go to `main` first.
 - `next` holds work that only suits the next Home Assistant release (for example everything under "Pending upstream changes"), including a raised `homeassistant` in `hacs.json`. PRs for that work target `next`, and CI runs on it like on `main`.
-- Never cherry-pick. After anything lands on `main`, merge `main` into `next` (one direction only) so they stay in step.
+- Never cherry-pick. After anything lands on `main`, `main` is merged into `next` (one direction only) so they stay in step. `sync-next.yml` does this automatically on every push to `main`: it opens or updates a PR "Merge main into next" (a draft titled "CONFLICTS" if main and next touch the same lines; fix those on branch `sync/main-into-next`). Because PRs are squash-merged, `git log next..main` is never empty; compare content (`git diff next main`), or just look for that PR. Don't open sync PRs by hand unless the workflow is broken.
 - When that Home Assistant release is out and Peter has retested, open a PR from `next` to `main` (squash-merged like all PRs), then release as usual. Afterwards delete `next` and make a fresh one from `main` when new next-release work appears.
 - `beta-watch.yml` tests `next` when it exists. The scheduled workflows, this file and the "Pending upstream changes" list are read from `main`, so keep them in step on both.
-- When asked to set up or update `next` or to merge `main` into it, do that with a PR to `next`, never a direct push.
+- Never push to `next` directly: everything reaches it by PR. The sync workflow needs the repo secret `SYNC_TOKEN` (setup in `docs/RELEASING.md`); if it fails, tell Peter.
 
 ## Code map (`custom_components/iotawatt/`)
 
@@ -74,6 +74,7 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 - Test behaviour through Home Assistant (`pytest-homeassistant`: config entries, entity registry, states, the real recorder where statistics matter), not internal details.
 - Expected values are literals or come from `docs/fixes.md`, never recomputed the way the code does it.
 - Fake only the device or the library's HTTP answers, not this integration's own classes.
+- `tests/fake_iotawatt/` is a fake IoTaWatt that serves the device's HTTP API (digest login, `/status`, `/query`, `/command?restart`) with a `Fault` list for known failure modes. Use the `fake_iotawatt` fixture and `tests/test_fake_device.py` for end-to-end checks where the real library runs. Keep its answers in step with the firmware source (`Firmware/IotaWatt/webServer.cpp`, `CSVquery.cpp`); its data is made up, and any real recording must have the MAC, network name, IP and device name removed first. `FakeIotawatt.from_recording()` (fixture `fake_recorded_iotawatt`) answers like a real 14-circuit device recorded on 2026-12-12 (`tests/fake_iotawatt/recordings/`, firmware 02_08_03, names and addresses replaced). To record another device, run the read-only requests listed at the top of `tools/scrub_capture.py` (never `iotamsgs.txt`), then `py tools/scrub_capture.py RAW_DIR OUT_DIR`, which stops if anything real is left; `tests/test_recordings.py` also checks the recordings. Tracked in issue #107.
 - Each fix in `docs/fixes.md` says how it is tested; keep that line true.
 
 ## Bugs
@@ -94,6 +95,7 @@ Use for every feature and bug fix that can be tested automatically. Peter can't 
 
 ## Docs and commits
 
+- `custom_components/iotawatt/quality_scale.yaml` tracks every Home Assistant quality-scale rule as `done`, `todo` or `exempt` (with a reason). When a change meets, breaks or exempts a rule, update that file in the same PR; `tests/test_quality_scale.py` checks it stays complete.
 - When behaviour changes, update `README.md`, `docs/fixes.md` and, if an entity is added, removed or changes unit, default or interval, `docs/entities.md` (and this file, if a rule or the code map changes) in the same PR.
 - Don't change `version` in `manifest.json` in a feature, fix or docs PR. Peter decides the number when he is about to publish, and release prep sets it (see `docs/RELEASING.md`). Say in the PR description whether users get a change, so release prep knows a release is due and whether it is a patch, minor or major.
 - Comments and docstrings: PEP 257 docstrings on every public module, class and function (ruff's `D` rules enforce it, as in core). Code the fork shares with core keeps core's wording; mark fork differences with a short `# Fork change:` comment that points to `docs/fixes.md`. Fork-only modules explain at the top what they do, why, and when to delete them. Say plainly when a number is a guess.

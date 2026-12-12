@@ -42,7 +42,7 @@ Why it is built this way, and how each part is tested, is in [fixes.md](fixes.md
 
 ## Power and energy sensors (inputs and outputs)
 
-One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt. The unit (and so the kind of sensor) comes from the IoTaWatt as well: the same input or output can produce several sensors if it is set up with several units.
+One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. The unit (and so the kind of sensor) comes from the IoTaWatt as well: the same input or output can produce several sensors if it is set up with several units.
 
 Attributes on every one: `type` (`Input` or `Output`), and for inputs also `channel` (the channel number).
 
