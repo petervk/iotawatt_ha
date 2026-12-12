@@ -18,3 +18,14 @@ async def fake_iotawatt(socket_enabled):
     await device.start()
     yield device
     await device.stop()
+
+
+@pytest.fixture
+async def fake_recorded_iotawatt(socket_enabled):
+    """A fake IoTaWatt that answers like a real recorded device."""
+    from .fake_iotawatt import FakeIotawatt
+
+    device = FakeIotawatt.from_recording()
+    await device.start()
+    yield device
+    await device.stop()

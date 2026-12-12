@@ -58,10 +58,10 @@ async def test_setup_reads_the_fake_device(hass: HomeAssistant, fake_iotawatt) -
 
     assert entry.state is ConfigEntryState.LOADED
     states = _states(hass, entry)
-    assert states["heat_pump"] == "850.0"
-    assert states["solar"] == "-400.0"
-    assert states["total"] == "450.0"
-    assert states["heat_pump.wh"] == "7.0"
+    assert states["heat_pump"] == "850"
+    assert states["solar"] == "-400"
+    assert states["total"] == "450"
+    assert states["heat_pump.wh"] == "7"
     assert fake_iotawatt.paths[2:4] == [
         "/status?inputs=yes&outputs=yes",
         "/query?show=series",
@@ -81,7 +81,7 @@ async def test_a_new_reading_arrives_on_the_next_poll(
     fake_iotawatt.series[1].value = 1200.0
     await _refresh(hass, entry)
 
-    assert _states(hass, entry)["heat_pump"] == "1200.0"
+    assert _states(hass, entry)["heat_pump"] == "1200"
 
 
 async def test_passwords_use_digest_authentication(
@@ -93,7 +93,7 @@ async def test_passwords_use_digest_authentication(
     entry = await _setup(hass, fake_iotawatt.host, username="user", password="secret")
 
     assert entry.state is ConfigEntryState.LOADED
-    assert _states(hass, entry)["heat_pump"] == "850.0"
+    assert _states(hass, entry)["heat_pump"] == "850"
 
 
 async def test_a_wrong_password_asks_for_a_new_one(
@@ -144,7 +144,7 @@ async def test_one_short_row_is_retried(hass: HomeAssistant, fake_iotawatt) -> N
     await _refresh(hass, entry)
 
     assert entry.runtime_data.last_update_success
-    assert _states(hass, entry)["heat_pump"] == "900.0"
+    assert _states(hass, entry)["heat_pump"] == "900"
 
 
 async def test_short_rows_make_sensors_unavailable_until_they_stop(
@@ -163,7 +163,7 @@ async def test_short_rows_make_sensors_unavailable_until_they_stop(
     fake_iotawatt.clear_faults()
     await _refresh(hass, entry)
 
-    assert _states(hass, entry)["heat_pump"] == "900.0"
+    assert _states(hass, entry)["heat_pump"] == "900"
 
 
 async def test_a_long_row_is_refused(hass: HomeAssistant, fake_iotawatt) -> None:
@@ -200,7 +200,7 @@ async def test_a_dropped_connection_is_retried(
     await _refresh(hass, entry)
 
     assert entry.runtime_data.last_update_success
-    assert _states(hass, entry)["heat_pump"] == "850.0"
+    assert _states(hass, entry)["heat_pump"] == "850"
 
 
 async def test_a_cut_off_status_answer_is_retried(
@@ -227,7 +227,7 @@ async def test_a_server_error_fails_the_update_and_recovers(
 
     fake_iotawatt.clear_faults()
     await _refresh(hass, entry)
-    assert _states(hass, entry)["heat_pump"] == "850.0"
+    assert _states(hass, entry)["heat_pump"] == "850"
 
 
 async def test_a_device_that_does_not_answer_times_out(
@@ -264,7 +264,7 @@ async def test_an_incomplete_answer_keeps_the_entities(
         e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)
     }
     assert before <= after
-    assert _states(hass, entry)["solar"] == "-400.0"
+    assert _states(hass, entry)["solar"] == "-400"
 
 
 async def test_a_series_that_vanished_is_rejected_by_the_device(
@@ -278,4 +278,62 @@ async def test_a_series_that_vanished_is_rejected_by_the_device(
 
     assert entry.runtime_data.last_update_success
     assert fake_iotawatt.count("series") == 2  # the list was read again
-    assert _states(hass, entry)["heat_pump"] == "850.0"
+    assert _states(hass, entry)["heat_pump"] == "850"
+
+
+# -- a real device's recorded answers (tests/fake_iotawatt/recordings) ----------
+
+
+async def test_a_recorded_device_sets_up_with_all_its_sensors(
+    hass: HomeAssistant, fake_recorded_iotawatt
+) -> None:
+    """A real 14-circuit device (recorded, names removed) loads completely."""
+    entry = await _setup(hass, fake_recorded_iotawatt.host)
+
+    states = _states(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert states["circuit_2"] == "1936.5"
+    assert states["circuit_4"] == "3950.7"
+    assert states["circuit_9"] == "4"  # whole numbers arrive without decimals
+    assert states["output_19"] == "5182.2"
+    assert states["circuit_2.wh"] == "12976.9"  # recorded 12976.881, shown rounded
+    # 14 power circuits + 4 outputs, each with a power and an energy sensor.
+    assert sum(1 for n in states if n.startswith(("circuit_", "output_"))) == 36
+    # The recorded device has more than the two logs the fake invents, and
+    # sends no "uploaders" part at all.
+    assert states["Connection"] == "on"
+
+
+async def test_a_recorded_device_survives_a_short_row(
+    hass: HomeAssistant, fake_recorded_iotawatt
+) -> None:
+    """With 19 series on the wire, one short row is still refused and retried."""
+    entry = await _setup(hass, fake_recorded_iotawatt.host)
+
+    fake_recorded_iotawatt.inject(Fault.SHORT_ROW, "query")
+    await _refresh(hass, entry)
+
+    assert entry.runtime_data.last_update_success
+
+
+async def test_the_fake_answers_in_the_format_of_the_real_device(
+    fake_iotawatt,
+) -> None:
+    """Number and time styles match what the real device sent (recorded)."""
+    fake_iotawatt.series[1].value = 4.0
+    base = f"http://{fake_iotawatt.host}"
+    async with httpx2.AsyncClient() as client:
+        inputs = (await client.get(f"{base}/status?inputs=yes")).json()["inputs"]
+        energy = await client.get(
+            f"{base}/query?select=[time.iso,heat_pump.wh.d3]&begin=d&end=s&group=all"
+        )
+        current = await client.get(
+            f"{base}/query?select=[heat_pump.watts]&begin=s-30s&end=s&group=30s"
+        )
+
+    # Power is a string of at least two characters, as on the device.
+    assert inputs[1]["Watts"] == " 4"
+    # The time has no zone letter; whole numbers have no decimal point.
+    assert energy.json()[0][0].count("Z") == 0
+    assert energy.json()[0][1] == 7
+    assert current.text == "[[4]]"

@@ -1,0 +1,80 @@
+{
+  "series": [
+    {
+      "name": "Voltage",
+      "unit": "Volts"
+    },
+    {
+      "name": "circuit_2",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_3",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_4",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_5",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_6",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_7",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_8",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_9",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_10",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_11",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_12",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_13",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_14",
+      "unit": "Watts"
+    },
+    {
+      "name": "circuit_15",
+      "unit": "Watts"
+    },
+    {
+      "name": "output_16",
+      "unit": "Watts"
+    },
+    {
+      "name": "output_17",
+      "unit": "Watts"
+    },
+    {
+      "name": "output_18",
+      "unit": "Watts"
+    },
+    {
+      "name": "output_19",
+      "unit": "Watts"
+    }
+  ]
+}

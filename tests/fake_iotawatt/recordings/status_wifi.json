@@ -1,0 +1,10 @@
+{
+  "wifi": {
+    "connecttime": 1796830461,
+    "SSID": "example-network",
+    "IP": "192.0.2.10",
+    "channel": 11,
+    "RSSI": -77,
+    "mac": "AA:BB:CC:DD:EE:FF"
+  }
+}
