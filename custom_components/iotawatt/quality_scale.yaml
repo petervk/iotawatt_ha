@@ -18,8 +18,8 @@ rules:
     comment: "tests/test_config_flow_setup.py (setup, cannot_connect, wrong password then recovery, already configured, unknown), test_config_flow.py (unique IDs), test_reauth.py."
   config-flow: done
   dependency-transparency:
-    status: todo
-    comment: "Not yet checked that ha-iotawattpy publishes from a public, tagged source."
+    status: done
+    comment: "Checked 2026-12-12. ha-iotawattpy 0.3.0 (pinned >=0.3.0,<0.4) has public source (home-assistant-libs/iotawattpy), a GPL-3.0-or-later license, and tag v0.3.0 at d3f372c. PyPI shows it uploaded by the repo's release.yml via Trusted Publishing, with attestations for that same commit."
   docs-actions:
     status: exempt
     comment: "The integration registers no service actions."
