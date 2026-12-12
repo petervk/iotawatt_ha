@@ -44,6 +44,7 @@ These fixes are not tied to the output IDs. Details, limits and tests are in [do
 - **Longer waits while the device keeps failing.** After 3 failed updates in a row the wait before the next one doubles, up to 2 minutes, and goes back to 30 seconds after the first update that works.
 - **Gentler polling.** The IoTaWatt's channel lists are read every 10 minutes instead of every 30 seconds, requests are spaced out, and a garbled answer (a row with the wrong number of values) is refused instead of putting values on the wrong sensors. A stopgap: suggested to the library, and to be dropped if the library does it.
 - **Asks for the new password.** If the IoTaWatt's password is changed, Home Assistant shows a notice to re-enter it, instead of the sensors staying unavailable until the integration is removed and added again. Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache-2.0).
+- **No duplicate entries.** Adding an IoTaWatt that is already set up (even by another name or address) is refused. It is recognised by its MAC address.
 
 ## Other additions
 
