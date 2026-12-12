@@ -63,11 +63,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 Planned work that waits for a Home Assistant release. Each line starts with the release month in square brackets. `beta-watch.yml` copies the lines for a beta's month into its issue, and opens that issue even if tests pass. When asked to prepare the fork for a release, do every line for that month. Delete the line once done.
 
-<<<<<<< HEAD
 (No lines are pending right now.)
-=======
-- [2027.1] **Drop `missing.py`.** Core PR #197169 (core issue #197159, closed by a core maintainer) makes core recreate an entity that vanished for one update, and the entity registry gives back its ID, name and history. Core declined delayed removal. Steps: (1) test against the 2027.1 beta that a one-update gap no longer loses the entity, its history or its name, for both inputs and outputs (the fork's outputs have unique IDs; confirm core's fix covers them); (2) if yes, delete `missing.py`, its tests and its use in the coordinator and sensor code; (3) remove the "briefly disappear" bullet in `README.md` and the matching section in `docs/fixes.md`, and drop `missing.py` from the code map above; (4) say in the PR that users get a change, so a release is due; (5) raise `homeassistant` in `hacs.json` to 2027.1 only with Peter's OK, otherwise keep `missing.py` for older versions and only skip it on 2027.1 and newer. Until then **keep `missing.py`: 2026.12 and older still need it.** Peter retests on his own system once 2027.1 is out and he has updated.
->>>>>>> origin/main
 
 ## Test-driven development
 
