@@ -11,8 +11,8 @@ rules:
     status: done
     comment: "The integration ships its own brand/icon.png (the IoTaWatt icon from the official IoTaWatt repository)."
   common-modules:
-    status: todo
-    comment: "coordinator.py and const.py exist, but there is no shared entity.py base class."
+    status: done
+    comment: "coordinator.py, const.py and entity.py (the shared base entity: coordinator link, has_entity_name, device info) exist."
   config-flow-test-coverage:
     status: todo
     comment: "Only the reauth flow has tests; the user and auth steps do not yet (#82 adds the user flow)."

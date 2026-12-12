@@ -29,13 +29,12 @@ from homeassistant.const import (
     UnitOfTime,
 )
 from homeassistant.core import callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .device_status import DeviceStatus, DeviceStatusUpdater
+from .entity import IotawattEntity
 
 # Longest text a sensor state may have.
 MAX_STATE_LENGTH = 255
@@ -251,7 +250,7 @@ def dynamic_descriptions(
     return found
 
 
-class ConnectivityBinarySensor(CoordinatorEntity[IotawattUpdater], BinarySensorEntity):
+class ConnectivityBinarySensor(IotawattEntity[IotawattUpdater], BinarySensorEntity):
     """On while the last power poll reached the IoTaWatt.
 
     Unlike the other status entities it never goes unavailable: when the
@@ -259,20 +258,14 @@ class ConnectivityBinarySensor(CoordinatorEntity[IotawattUpdater], BinarySensorE
     records every outage.
     """
 
-    _attr_has_entity_name = True
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "connectivity"
 
     def __init__(self, coordinator: IotawattUpdater, mac: str) -> None:
         """Attach to the IoTaWatt's device (found by its MAC address)."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, mac)
         self._attr_unique_id = f"{mac}-status-connectivity"
-        self._attr_device_info = dr.DeviceInfo(
-            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
-            manufacturer="IoTaWatt",
-            model="IoTaWatt",
-        )
 
     @property
     @override
@@ -301,23 +294,19 @@ def async_add_connectivity_entity(
         return
 
 
-class _StatusEntity(CoordinatorEntity[DeviceStatusUpdater]):
+class _StatusEntity(IotawattEntity[DeviceStatusUpdater]):
     """Shared parts of the status entities."""
-
-    _attr_has_entity_name = True
 
     def __init__(self, coordinator: DeviceStatusUpdater, key: str, mac: str) -> None:
         """Attach to the IoTaWatt's device (found by its MAC address)."""
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{mac}-status-{key}"
-        self._attr_device_info = dr.DeviceInfo(
-            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
-            manufacturer="IoTaWatt",
-            model="IoTaWatt",
+        super().__init__(
+            coordinator,
+            mac,
             sw_version=(
                 coordinator.data.firmware if coordinator.data is not None else None
             ),
         )
+        self._attr_unique_id = f"{mac}-status-{key}"
 
     @property
     def _status(self) -> DeviceStatus | None:
