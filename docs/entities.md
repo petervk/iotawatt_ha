@@ -68,7 +68,7 @@ Attributes on every one: `type` (`Input` or `Output`), and for inputs also `chan
 | PF (power factor) | % (the device's 0 to 1 value times 100) | power factor | measurement | no |
 | VA | VA | apparent power | measurement | no |
 | VAR | var | reactive power | measurement | no |
-| VARh | VARh | none | measurement | no |
+| VARh | varh | reactive energy | measurement | no |
 | any other unit | none | none | none | yes |
 
 Notes:

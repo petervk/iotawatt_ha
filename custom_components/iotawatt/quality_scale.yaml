@@ -57,7 +57,7 @@ rules:
   reauthentication-flow: done
   test-coverage:
     status: done
-    comment: "100% of statements in custom_components/iotawatt are covered (224 tests); CI fails below 95% (.coveragerc, tests job)."
+    comment: "100% of statements in custom_components/iotawatt are covered (257 tests); CI fails below 95% (.coveragerc, tests job)."
   # Gold
   devices: done
   diagnostics: done
@@ -78,7 +78,9 @@ rules:
     status: done
     comment: "New inputs and outputs get sensors on the next poll, without a restart (tests/test_devices.py). They are entities of the one IoTaWatt device, so no new devices appear."
   entity-category: done
-  entity-device-class: done
+  entity-device-class:
+    status: done
+    comment: "Every channel sensor has a device class (VARh uses reactive_energy, unit varh; tests/test_reactive_energy.py) and so does every diagnostic sensor that has one; text-only diagnostics have none."
   entity-disabled-by-default: done
   entity-translations:
     status: exempt
