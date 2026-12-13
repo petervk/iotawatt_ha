@@ -72,7 +72,14 @@ def test_normal_reset_time_passes_through() -> None:
 
 
 @pytest.mark.parametrize(
-    "begin", ["1970-01-01T00:00:00", "2106-02-07T06:28:15", "garbage", 123456789]
+    "begin",
+    [
+        "1970-01-01T00:00:00",
+        "2106-02-07T06:28:15",
+        "garbage",
+        "2026-02-30T00:00:00",  # looks like a time, but there is no 30 February
+        123456789,
+    ],
 )
 def test_impossible_reset_time_makes_the_sensor_unknown(begin: object) -> None:
     """The reading is rejected and the bad reset time is never reported."""
@@ -120,3 +127,16 @@ def test_power_sensor_ignores_the_reset_time() -> None:
 
     assert entity.native_value == 1234.0
     assert entity.last_reset is None
+
+
+def test_a_sensor_without_a_unique_id_removes_itself_when_it_is_gone() -> None:
+    """Defensive: every sensor gets a unique ID, but one without is still removed."""
+    entity, _ = _entity(MIDNIGHT)
+    entity._attr_unique_id = None
+    entity.coordinator.data = {"sensors": {}}
+    entity.hass = MagicMock()
+    entity.async_remove = MagicMock(return_value="removal")  # type: ignore[method-assign]
+
+    entity._handle_coordinator_update()
+
+    entity.hass.async_create_task.assert_called_once_with("removal")

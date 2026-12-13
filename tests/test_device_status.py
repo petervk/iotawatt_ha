@@ -664,3 +664,49 @@ async def test_restart_unreachable_device(hass: HomeAssistant) -> None:
         await hass.services.async_call(
             "button", "press", {"entity_id": entity_id}, blocking=True
         )
+
+
+async def test_restart_needs_a_library_that_can_send_it(hass: HomeAssistant) -> None:
+    """With a library that offers no way to send commands, the error says so."""
+    entity_id = await _setup_with_enabled_button(hass, None)
+
+    with pytest.raises(HomeAssistantError, match="cannot restart"):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entity_id}, blocking=True
+        )
+
+
+async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
+    """Any other refusal (here a server error) is shown with its reason."""
+    connection = _Connection()
+    entity_id = await _setup_with_enabled_button(hass, connection)
+    connection.answer = _Response({}, status=500)
+
+    with pytest.raises(HomeAssistantError, match="refused the restart: bad"):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entity_id}, blocking=True
+        )
+
+
+def test_an_uploader_missing_from_the_answer_has_no_value() -> None:
+    """If an uploader is not in the latest answer, its sensors have no value."""
+    from custom_components.iotawatt.diagnostic_entities import uploader_descriptions
+
+    status = parse_status(GOOD)
+    assert not status.uploaders
+
+    assert [d.value(status) for d in uploader_descriptions("emoncms")] == [None, None]
+
+
+def test_status_entities_are_skipped_without_a_status_reader() -> None:
+    """With no status reader on the entry, no entities are added."""
+    from types import SimpleNamespace
+
+    from custom_components.iotawatt.diagnostic_entities import async_add_status_entities
+
+    added: list[Any] = []
+    entry = SimpleNamespace(runtime_data=SimpleNamespace(device_status=None))
+
+    async_add_status_entities(entry, added.append, sensors=True)
+
+    assert added == []
