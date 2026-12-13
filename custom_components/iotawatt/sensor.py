@@ -149,7 +149,7 @@ async def async_setup_entry(
     async_add_entities(_create_entity(key) for key in coordinator.data["sensors"])
 
     @callback
-    def new_data_received():
+    def new_data_received() -> None:
         """Check for new sensors."""
         # Forget sensors that are gone, so one that comes back is created again.
         created.intersection_update(coordinator.data["sensors"])
