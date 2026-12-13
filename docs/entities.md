@@ -5,6 +5,7 @@ This page lists every entity the integration creates, what it shows, and what is
 Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies by the device's MAC address. The device page shows the firmware version once the status read (below) has worked.
 
 - [Supported devices](#supported-devices)
+- [Setting up](#setting-up)
 - [Data updates](#data-updates)
 - [Power and energy sensors (inputs and outputs)](#power-and-energy-sensors-inputs-and-outputs)
 - [Device diagnostic sensors](#device-diagnostic-sensors)
@@ -23,6 +24,15 @@ Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies 
 - **Tested firmware:** 02_08_03 and 02_08_04. Other versions should work for the power sensors. The diagnostic sensors read the device's `/status` page, which differs a little between firmware versions; a value that is missing shows as *unknown*.
 - **Not supported:** other energy monitors, and the IoTaWatt's cloud services.
 - **Library:** `ha-iotawattpy`, the same as the built-in integration.
+
+## Setting up
+
+Add the integration under **Settings → Devices & services → Add integration → IoTaWatt**. Setup asks for up to three values:
+
+- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50` (no `http://`). Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
+- **Username** and **Password**: asked only if the IoTaWatt has a login. Use the user name and password you set on the device's own web page. The *user* login is enough for the power and energy sensors; the optional Restart button needs the *admin* login. If the device has no login, Home Assistant does not ask for these two.
+
+Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [Data updates](#data-updates)). If the password changes later, Home Assistant asks for the new one.
 
 ## Data updates
 
@@ -197,4 +207,5 @@ Core integrations are documented on home-assistant.io. This fork is a custom int
 | docs-troubleshooting | [Troubleshooting](#troubleshooting) |
 | docs-use-cases, docs-examples | [Use cases and examples](#use-cases-and-examples) |
 | docs-actions | [Restart button](#restart-button) (no services) |
-| docs-configuration-parameters, docs-installation-parameters | the only setup values are host, and username and password if the device has a login |
+| docs-installation-parameters | [Setting up](#setting-up) |
+| docs-configuration-parameters | no options flow: [Setting up](#setting-up) says nothing else can be set |

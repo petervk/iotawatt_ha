@@ -43,7 +43,9 @@ rules:
   docs-configuration-parameters:
     status: exempt
     comment: "There is no options flow."
-  docs-installation-parameters: done
+  docs-installation-parameters:
+    status: done
+    comment: "README.md and docs/entities.md have a 'Setting up' section for host, username and password; the login step has field descriptions (tests/test_setup_docs.py)."
   entity-unavailable: done
   integration-owner: done
   log-when-unavailable: done

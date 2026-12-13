@@ -14,7 +14,11 @@
           "password": "Password",
           "username": "Username"
         },
-        "description": "The IoTawatt device requires authentication. Please enter the username and password and select the Submit button."
+        "description": "The IoTawatt device requires authentication. Please enter the username and password and select the Submit button.",
+        "data_description": {
+          "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
+          "password": "The password for that user name."
+        }
       },
       "reauth_confirm": {
         "title": "Authentication failed",
