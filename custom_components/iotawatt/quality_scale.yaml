@@ -81,8 +81,14 @@ rules:
   entity-device-class: done
   entity-disabled-by-default: done
   entity-translations:
-    status: todo
-    comment: "Diagnostic entities are translated; power and energy sensors take the user's names (#76)."
+    status: exempt
+    comment: >-
+      Every name this integration fixes (diagnostic sensors, connection and
+      clock battery sensors, restart button) is translated through
+      translation_key. The power, energy, current and other channel sensors
+      use the name the user gave that channel on the IoTaWatt, so there is
+      nothing to translate; tests/test_entity_translations.py checks that no
+      other entity has an untranslated name.
   exception-translations:
     status: done
     comment: "The restart button's four errors use translation_domain and translation_key, with texts in the exceptions section of translations/en.json; tests/test_device_status.py checks the keys. Messages in coordinator update failures are log-only and stay as in core."
