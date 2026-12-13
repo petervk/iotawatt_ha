@@ -189,6 +189,38 @@ async def test_an_error_message_fails_the_update() -> None:
         await api.update()
 
 
+async def test_an_answer_that_is_not_rows_fails_the_update() -> None:
+    """A query answered with something other than rows is refused."""
+    device = FakeDevice()
+    api = _api(device)
+    await api.update()
+    original = device.get
+
+    async def not_rows(url: str, auth: Any = None) -> httpx2.Response:
+        response = await original(url, auth)
+        if "select" in url:
+            return httpx2.Response(200, json="oops", request=response.request)
+        return response
+
+    device.get = not_rows  # type: ignore[method-assign]
+
+    with pytest.raises(GarbledAnswerError, match="not a list of rows"):
+        await api.update()
+
+
+def test_a_library_object_without_a_connection_is_not_paced() -> None:
+    """If the library keeps no ``_connection``, requests are simply not spaced."""
+
+    class NoConnection(Iotawatt):
+        def __init__(self) -> None:
+            pass
+
+    api = build_api(NoConnection)
+
+    assert isinstance(api, gentle.GentleMixin)
+    assert not hasattr(api, "_connection")
+
+
 async def test_requests_are_spaced() -> None:
     """At least REQUEST_GAP seconds pass between two requests."""
     device = FakeDevice()
