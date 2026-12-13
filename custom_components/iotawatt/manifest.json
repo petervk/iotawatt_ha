@@ -1,6 +1,7 @@
 {
   "domain": "iotawatt",
   "name": "IoTaWatt",
+  "after_dependencies": ["recorder"],
   "categories": ["energy.meters_monitoring"],
   "codeowners": ["@petervk"],
   "config_flow": true,
