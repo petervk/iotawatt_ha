@@ -8,6 +8,8 @@
 #   manifest categories and connectivity), with no check ignored, as the
 #   Marketplace catalog requires.
 # - lint: ruff check and ruff format --check, using ruff.toml.
+# - mypy: strict type checking of the integration (mypy.ini), so typing errors
+#   cannot creep back in.
 name: CI
 
 on:
@@ -101,3 +103,18 @@ jobs:
         run: ruff check .
       - name: Format check
         run: ruff format --check .
+
+  mypy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install requirements
+        run: pip install -r requirements_test.txt
+      # Pinned so a new mypy release cannot turn a green build red. Bump on purpose.
+      - name: Install mypy
+        run: pip install mypy==2.4.1
+      - name: Type check
+        run: mypy
