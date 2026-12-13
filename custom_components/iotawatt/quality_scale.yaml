@@ -75,8 +75,8 @@ rules:
   docs-troubleshooting: done
   docs-use-cases: done
   dynamic-devices:
-    status: todo
-    comment: "Believed met but not yet proven by tests (#74)."
+    status: done
+    comment: "New inputs and outputs get sensors on the next poll, without a restart (tests/test_devices.py). They are entities of the one IoTaWatt device, so no new devices appear."
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default: done
@@ -94,8 +94,8 @@ rules:
     comment: "Settings, Devices & services, IoTaWatt, three-dot menu, Reconfigure changes the host and, if the device asks, the login. It refuses a different device (MAC check) and keeps the unique ID (#71)."
   repair-issues: done
   stale-devices:
-    status: todo
-    comment: "Not decided yet (#74)."
+    status: exempt
+    comment: "The integration creates one device per config entry (the IoTaWatt, found by its MAC address). Inputs and outputs are entities of it, and a removed channel loses its entities (tests/test_devices.py), so there are no other devices to clean up."
   # Platinum
   async-dependency: done
   inject-websession: done
