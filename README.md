@@ -4,7 +4,7 @@ A dependable, actively maintained IoTaWatt integration for Home Assistant. It is
 
 It is a community project, not part of Home Assistant, and is based on the built-in integration and the same library (`ha-iotawattpy`). Credit to the original authors is in [Credits](#credits).
 
-![Bronze](https://img.shields.io/badge/quality%20scale-bronze-cd7f32) Meets the Bronze rules of Home Assistant's integration quality scale (self-assessed; see [quality_scale.yaml](custom_components/iotawatt/quality_scale.yaml)).
+![Silver](https://img.shields.io/badge/quality%20scale-silver-c0c0c0) Meets the Silver rules (which include all the Bronze rules) of Home Assistant's integration quality scale (self-assessed; see [quality_scale.yaml](custom_components/iotawatt/quality_scale.yaml)).
 
 ## Why use this instead of the built-in integration or another fork
 
@@ -71,6 +71,16 @@ Back up Home Assistant before installing or updating.
 
 **Updating:** new versions appear as an update in Home Assistant. Each release's notes on the [Releases page](https://github.com/petervk/iotawatt_ha/releases) list the changes and the minimum Home Assistant version.
 <!-- ha-marketplace:exclude-end -->
+
+## Setting up
+
+Add the integration under **Settings → Devices & services → Add integration → IoTaWatt**. Setup asks for up to three values:
+
+- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50` (no `http://`). Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
+- **Username** and **Password**: asked only if the IoTaWatt has a login. Use the user name and password you set on the device's own web page. The *user* login is enough for the power and energy sensors; the optional Restart button needs the *admin* login. If the device has no login, Home Assistant does not ask for these two.
+
+Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [docs/entities.md](docs/entities.md#data-updates)). If the password changes later, Home Assistant asks for the new one.
+
 
 ## Going back to the built-in integration
 
