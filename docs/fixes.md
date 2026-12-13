@@ -90,6 +90,14 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one.
 
+## Changing the address or login
+
+**The problem.** The built-in integration has no way to change the host or login of an existing entry. After a new router or a fixed-address change, the only way out is to remove the integration and add it again, which loses the entity names and customisations.
+
+**What happens now.** **Reconfigure** (three-dot menu of the entry) asks for the new host and tries the stored login there. If the device wants a different login it asks for the username and password too. It saves only if the same device answers (the MAC address must equal the entry's unique ID); a different IoTaWatt is refused, so entities can never be attached to the wrong device. The entry's unique ID, entities and history are kept, and the integration reloads.
+
+**How it is tested.** `tests/test_reconfigure.py`: a new address for the same device is saved and reloads, an unreachable host and a wrong password show errors and change nothing, a different device is refused both at the address step and after the login step.
+
 ## The same IoTaWatt can't be added twice
 
 **The problem.** The setup flow gave each entry no unique ID, so the same IoTaWatt could be added again (for example once by name and once by IP address), giving duplicate sensors.

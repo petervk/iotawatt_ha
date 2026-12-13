@@ -126,6 +126,68 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         await self._async_use_device_id(mac)
         return self.async_create_entry(title=data[CONF_HOST], data=data)
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the host of an existing entry, keeping its device and login."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            self._data = {**entry.data, **user_input}
+            errors, mac = await read_device(self.hass, self._data)
+            if not errors:
+                return await self._async_finish_reconfigure(mac)
+            if errors == {"base": "invalid_auth"}:
+                return await self.async_step_reconfigure_auth()
+
+        schema = probatio.Schema(
+            {
+                probatio.Required(
+                    CONF_HOST, default=(user_input or entry.data).get(CONF_HOST, "")
+                ): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure", data_schema=schema, errors=errors
+        )
+
+    async def async_step_reconfigure_auth(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for a new username and password while reconfiguring."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            self._data = {**self._data, **user_input}
+            errors, mac = await read_device(self.hass, self._data)
+            if not errors:
+                return await self._async_finish_reconfigure(mac)
+
+        schema = probatio.Schema(
+            {
+                probatio.Required(
+                    CONF_USERNAME,
+                    default=(user_input or entry.data).get(CONF_USERNAME) or "",
+                ): str,
+                probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure_auth", data_schema=schema, errors=errors
+        )
+
+    async def _async_finish_reconfigure(self, mac: str | None) -> ConfigFlowResult:
+        """Save the new details if the same device answered, then reload."""
+        entry = self._get_reconfigure_entry()
+        if mac:
+            await self.async_set_unique_id(mac)
+            self._abort_if_unique_id_mismatch(reason="wrong_device")
+        return self.async_update_reload_and_abort(
+            entry, title=self._data[CONF_HOST], data_updates=self._data
+        )
+
     # Fork addition, adapted from darek-margas/iotawatt_ha
     # (https://github.com/darek-margas/iotawatt_ha, config_flow.py,
     # Apache License 2.0): when the IoTaWatt rejects the stored password,
