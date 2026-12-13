@@ -1,6 +1,8 @@
 """Tests for the device status diagnostic sensors."""
 
 from datetime import UTC, datetime, timedelta
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -642,16 +644,28 @@ async def test_pressing_restart_sends_the_restart_command(
     assert connection.urls == ["http://iota.test/command?restart"]
 
 
+_EN = json.loads(
+    (
+        Path(__file__).parent.parent / "custom_components/iotawatt/translations/en.json"
+    ).read_text(encoding="utf-8")
+)
+_EXCEPTION_TEXTS = {k: v["message"] for k, v in _EN.get("exceptions", {}).items()}
+
+
 async def test_restart_refused_without_admin_password(hass: HomeAssistant) -> None:
     """A refused restart shows a clear error and nothing else happens."""
     connection = _Connection()
     entity_id = await _setup_with_enabled_button(hass, connection)
     connection.answer = _Response({}, status=401)
 
-    with pytest.raises(HomeAssistantError, match="admin password"):
+    with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
             "button", "press", {"entity_id": entity_id}, blocking=True
         )
+
+    assert err.value.translation_domain == "iotawatt"
+    assert err.value.translation_key == "restart_needs_admin"
+    assert "admin password" in _EXCEPTION_TEXTS["restart_needs_admin"]
 
 
 async def test_restart_unreachable_device(hass: HomeAssistant) -> None:
@@ -660,20 +674,29 @@ async def test_restart_unreachable_device(hass: HomeAssistant) -> None:
     entity_id = await _setup_with_enabled_button(hass, connection)
     connection.error = httpx2.ConnectTimeout("timed out")
 
-    with pytest.raises(HomeAssistantError, match="Could not reach"):
+    with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
             "button", "press", {"entity_id": entity_id}, blocking=True
         )
+
+    assert err.value.translation_domain == "iotawatt"
+    assert err.value.translation_key == "restart_unreachable"
+    assert err.value.translation_placeholders == {
+        "error": "ConnectTimeout('timed out')"
+    }
 
 
 async def test_restart_needs_a_library_that_can_send_it(hass: HomeAssistant) -> None:
     """With a library that offers no way to send commands, the error says so."""
     entity_id = await _setup_with_enabled_button(hass, None)
 
-    with pytest.raises(HomeAssistantError, match="cannot restart"):
+    with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
             "button", "press", {"entity_id": entity_id}, blocking=True
         )
+
+    assert err.value.translation_domain == "iotawatt"
+    assert err.value.translation_key == "restart_unsupported"
 
 
 async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
@@ -682,10 +705,26 @@ async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
     entity_id = await _setup_with_enabled_button(hass, connection)
     connection.answer = _Response({}, status=500)
 
-    with pytest.raises(HomeAssistantError, match="refused the restart: bad"):
+    with pytest.raises(HomeAssistantError) as err:
         await hass.services.async_call(
             "button", "press", {"entity_id": entity_id}, blocking=True
         )
+
+    assert err.value.translation_domain == "iotawatt"
+    assert err.value.translation_key == "restart_refused"
+    assert "bad" in err.value.translation_placeholders["error"]
+
+
+def test_every_exception_text_is_in_the_english_file() -> None:
+    """The four restart errors each have a text, and the texts name their fields."""
+    assert sorted(_EXCEPTION_TEXTS) == [
+        "restart_needs_admin",
+        "restart_refused",
+        "restart_unreachable",
+        "restart_unsupported",
+    ]
+    assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
+    assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]
 
 
 def test_an_uploader_missing_from_the_answer_has_no_value() -> None:

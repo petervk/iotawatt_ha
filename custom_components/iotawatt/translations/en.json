@@ -62,6 +62,20 @@
       }
     }
   },
+  "exceptions": {
+    "restart_needs_admin": {
+      "message": "The IoTaWatt refused the restart: it needs the admin password. Use the Reconfigure option to enter it."
+    },
+    "restart_refused": {
+      "message": "The IoTaWatt refused the restart: {error}"
+    },
+    "restart_unreachable": {
+      "message": "Could not reach the IoTaWatt: {error}"
+    },
+    "restart_unsupported": {
+      "message": "This library version cannot restart the device. Update the IoTaWatt library (ha-iotawattpy)."
+    }
+  },
   "issues": {
     "outdated_library": {
       "title": "Outdated IoTaWatt library",
