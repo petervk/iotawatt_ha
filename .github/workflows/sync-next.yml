@@ -9,7 +9,9 @@
 # If main and next changed the same lines, the PR is still opened, as a draft
 # titled "CONFLICTS", with the conflict markers committed. Those fail CI, so it
 # cannot be merged by accident; the conflicts have to be fixed on the branch
-# `sync/main-into-next`.
+# `sync/main-into-next`. The one conflict that always happens, the version line
+# in manifest.json (main is 2.x, next is 3.x), is resolved automatically by
+# keeping next's version, unless next changed anything else in the manifest.
 #
 # If a sync PR is already open and its branch has commits that a person or a
 # session added (for example the conflict fixes), the branch is never rebuilt or
@@ -89,6 +91,26 @@ jobs:
           # never contains main's commits even when it has all their changes.
           conflict=false
           git merge --no-ff --no-commit origin/main || conflict=true
+          if [ "$conflict" = true ]; then
+            # main and next keep different version numbers in manifest.json, so
+            # every release on main conflicts on that line. When next changed
+            # nothing else in the manifest, take main's manifest and put next's
+            # version line back. Any other conflict is left for a person.
+            m=custom_components/iotawatt/manifest.json
+            if git diff --name-only --diff-filter=U | grep -qx "$m"; then
+              base=$(git merge-base origin/next origin/main)
+              nover() { grep -v '"version"' | sed 's/,[[:space:]]*$//'; }
+              nextv=$(git show "origin/next:$m" | grep '"version"' | sed -E 's/.*"version": *"([^"]*)".*/\1/')
+              if [ "$(git show "origin/next:$m" | nover)" = "$(git show "$base:$m" | nover)" ] && [ -n "$nextv" ]; then
+                git show "origin/main:$m" | sed -E "s/(\"version\": *\")[^\"]*(\")/\1$nextv\2/" > "$m"
+                git add "$m"
+                echo "Kept next's manifest version ($nextv)."
+              fi
+            fi
+            if [ -z "$(git diff --name-only --diff-filter=U)" ]; then
+              conflict=false
+            fi
+          fi
           if [ "$conflict" = false ] && git diff --cached --quiet HEAD; then
             echo "next already has everything on main."
             git reset -q --hard origin/next
