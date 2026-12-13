@@ -84,8 +84,8 @@ rules:
     status: todo
     comment: "Diagnostic entities are translated; power and energy sensors take the user's names (#76)."
   exception-translations:
-    status: todo
-    comment: "The restart button raises untranslated messages (#73)."
+    status: done
+    comment: "The restart button's four errors use translation_domain and translation_key, with texts in the exceptions section of translations/en.json; tests/test_device_status.py checks the keys. Messages in coordinator update failures are log-only and stay as in core."
   icon-translations:
     status: done
     comment: "The only icons the integration sets (mdi:flash on frequency and reactive-energy sensors) are in icons.json by translation key; no description sets an icon in code."
