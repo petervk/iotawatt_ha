@@ -16,7 +16,6 @@ import yaml
 
 from custom_components.iotawatt import coordinator, gentle
 from custom_components.iotawatt.const import DOMAIN
-from custom_components.iotawatt.missing import MISSING_POLLS_BEFORE_REMOVAL
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -101,8 +100,7 @@ async def test_a_removed_channel_loses_its_entity_but_not_the_device(
     device_id = _devices(hass, entry)[0].id
 
     fake_iotawatt.series[:] = [s for s in fake_iotawatt.series if s.name != "solar"]
-    for _ in range(MISSING_POLLS_BEFORE_REMOVAL):
-        await _poll(hass, entry)
+    await _poll(hass, entry)
 
     removed = before - _sensor_unique_ids(hass, entry)
     assert removed
