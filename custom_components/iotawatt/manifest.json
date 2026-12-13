@@ -5,11 +5,17 @@
   "codeowners": ["@petervk"],
   "config_flow": true,
   "connectivity": ["network"],
+  "dhcp": [{"hostname": "iotawatt*"}],
   "documentation": "https://github.com/petervk/iotawatt_ha",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/petervk/iotawatt_ha/issues",
   "loggers": ["iotawattpy"],
   "requirements": ["ha-iotawattpy>=0.3.0,<0.4"],
+<<<<<<< HEAD
   "version": "3.0.0"
+=======
+  "version": "2.10.0",
+  "zeroconf": [{"type": "_http._tcp.local.", "name": "iotawatt*"}]
+>>>>>>> origin/main
 }

@@ -12,6 +12,8 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import httpx_client
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import CONNECTION_ERRORS, DOMAIN
 
@@ -58,6 +60,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize."""
         self._data: dict[str, Any] = {}
+        self._discovered = False
 
     @override
     async def async_step_user(
@@ -89,10 +92,63 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
     async def _async_use_device_id(self, mac: str | None) -> None:
-        """Use the device's MAC as the unique ID; stop if it is already set up."""
+        """Use the device's MAC as the unique ID; stop if it is already set up.
+
+        A device found on the network that is already set up gets its address
+        updated (discovery-update-info), so a changed IP never needs a manual fix.
+        """
         if mac:
             await self.async_set_unique_id(mac)
-            self._abort_if_unique_id_configured()
+            updates = {CONF_HOST: self._data[CONF_HOST]} if self._discovered else None
+            self._abort_if_unique_id_configured(updates=updates)
+
+    # Fork addition (docs/fixes.md, "Finding the IoTaWatt on the network"): the
+    # firmware announces its device name as DHCP host name and as an mDNS
+    # "_http._tcp" service, so Home Assistant can offer a device it finds.
+    async def async_step_dhcp(
+        self, discovery_info: DhcpServiceInfo
+    ) -> ConfigFlowResult:
+        """Handle a device whose DHCP request carries the IoTaWatt's name."""
+        mac = discovery_info.macaddress.upper()
+        await self.async_set_unique_id(mac)
+        self._abort_if_unique_id_configured(updates={CONF_HOST: discovery_info.ip})
+        return await self._async_start_discovery(discovery_info.ip, mac)
+
+    async def async_step_zeroconf(
+        self, discovery_info: ZeroconfServiceInfo
+    ) -> ConfigFlowResult:
+        """Handle the device's mDNS announcement (it carries no MAC address)."""
+        return await self._async_start_discovery(discovery_info.host, None)
+
+    async def _async_start_discovery(
+        self, host: str, mac: str | None
+    ) -> ConfigFlowResult:
+        """Check that a found device answers, then offer it."""
+        self._discovered = True
+        self._data = {CONF_HOST: host}
+        errors, read_mac = await read_device(self.hass, self._data)
+        if errors == {"base": "cannot_connect"}:
+            return self.async_abort(reason="cannot_connect")
+        if not errors:
+            await self._async_use_device_id(mac or read_mac)
+        self.context["title_placeholders"] = {"host": host}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before adding a device that was found on the network."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="discovery_confirm",
+                description_placeholders={CONF_HOST: self._data[CONF_HOST]},
+            )
+        errors = await validate_input(self.hass, self._data)
+        if errors == {"base": "invalid_auth"}:
+            return await self.async_step_auth()
+        if errors:
+            return self.async_abort(reason="cannot_connect")
+        return self.async_create_entry(title=self._data[CONF_HOST], data=self._data)
 
     async def async_step_auth(
         self, user_input: dict[str, Any] | None = None

@@ -88,6 +88,18 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **How it is tested.** `tests/test_reconfigure.py`: a new address for the same device is saved and reloads, an unreachable host and a wrong password show errors and change nothing, a different device is refused both at the address step and after the login step.
 
+## Finding the IoTaWatt on the network
+
+**The problem.** The built-in integration never finds the device by itself: you have to know its address, and if the router hands out a new address the entry stops working until you fix it by hand.
+
+**What the firmware announces.** Read from the firmware source (`WiFi.cpp`, `Setup.cpp`, firmware 02_08_03): the device uses its device name (default `IotaWatt`, changeable on its web page) as its DHCP host name, and as its mDNS and LLMNR name, and registers one mDNS service, `_http._tcp` on port 80. It adds no extra mDNS text records, so an mDNS announcement carries no MAC address. The fork matches both announcements in `manifest.json`: DHCP host name `iotawatt*` and mDNS service `_http._tcp` named `iotawatt*`.
+
+**What happens now.** Home Assistant offers a found device as a discovered entry. The integration first checks that it answers (one small request), then asks for confirmation, and asks for the login if the device wants one. A DHCP announcement carries the MAC address, which is the entry's unique ID; for an mDNS announcement the MAC is read from the device. If that MAC already has an entry, nothing new is offered and the entry's host is updated to the new address, so a changed address fixes itself (discovery-update-info).
+
+**Limits.** A device renamed to something that does not start with `iotawatt` is not found; add it by hand as before. Discovery only runs while the device announces itself (at boot, on DHCP renewal and on mDNS refresh).
+
+**How it is tested.** `tests/test_discovery.py`: a found device (DHCP and mDNS) is offered, confirmed and added with its MAC as unique ID, also with a login; a known device at a new address keeps its entry and gets the new host; an unreachable or vanished device is not offered; a wrong login shows the error; the manifest lists both matchers.
+
 ## The same IoTaWatt can't be added twice
 
 **The problem.** The setup flow gave each entry no unique ID, so the same IoTaWatt could be added again (for example once by name and once by IP address), giving duplicate sensors.
