@@ -90,8 +90,8 @@ rules:
     status: done
     comment: "The only icons the integration sets (mdi:flash on frequency and reactive-energy sensors) are in icons.json by translation key; no description sets an icon in code."
   reconfiguration-flow:
-    status: todo
-    comment: "There is no reconfigure flow yet (#71)."
+    status: done
+    comment: "Settings, Devices & services, IoTaWatt, three-dot menu, Reconfigure changes the host and, if the device asks, the login. It refuses a different device (MAC check) and keeps the unique ID (#71)."
   repair-issues: done
   stale-devices:
     status: todo
