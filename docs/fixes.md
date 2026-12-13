@@ -139,6 +139,14 @@ The library also trusts the shape of every answer. One of those projects found t
 
 **How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds.
 
+## Reactive energy sensors use Home Assistant's device class
+
+The built-in integration gives the reactive energy (VARh) sensors no device class and the unit text `VARh`. The fork uses the `reactive_energy` device class, whose unit is `varh` (same quantity, different spelling), so Home Assistant can convert and group them like other energy sensors. The state class stays `measurement`; entity IDs and unique IDs are unchanged.
+
+**Migration.** Home Assistant treats a changed unit as a different one and shows a "units changed" notice for any sensor with recorded statistics. At setup `reactive_energy.py` renames the unit of this entry's existing `VARh` statistics to `varh` (and sets the unit class), before the sensors start. History is kept as it is; only the unit text changes. Delete the module once nobody upgrades from 2.10.x or older. These sensors are off by default, so few installs are affected.
+
+**How it is tested.** `tests/test_reactive_energy.py`, with the real recorder: the sensor has device class `reactive_energy` and unit `varh`; statistics recorded as `VARh` keep their values, are now `varh` and Home Assistant's statistics validation reports no issue; other sensors' statistics are untouched; setup without history works.
+
 ## Device diagnostic sensors (an addition, not a fix)
 
 This shows how the IoTaWatt itself is doing, so a restart or a weak Wi-Fi link is visible in Home Assistant without opening the device's own pages. Code: `device_status.py`, `diagnostic_entities.py`, `binary_sensor.py`, `retired.py`; the core-derived `sensor.py` only has one added call.
