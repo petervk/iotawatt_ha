@@ -256,7 +256,7 @@ class DeviceStatusUpdater(DataUpdateCoordinator[DeviceStatus | None]):
         """Ask the device for its status, unless it is struggling already."""
         api = self._power.api
         connection = getattr(api, "_connection", None)
-        if connection is None:
+        if api is None or connection is None:
             # An old or different library: no status sensors.
             return None
         if not self._power.last_update_success:
