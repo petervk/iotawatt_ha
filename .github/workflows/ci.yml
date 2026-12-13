@@ -36,7 +36,7 @@ jobs:
           python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
           pip list 2>/dev/null | grep -i iotawatt
       - name: Run tests
-        run: python -m pytest -q -p no:cacheprovider
+        run: python -m pytest -q -p no:cacheprovider --cov
 
   tests-oldest:
     name: tests (oldest supported Home Assistant)

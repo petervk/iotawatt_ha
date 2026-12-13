@@ -1,0 +1,9 @@
+# Coverage for the integration (quality-scale rule test-coverage: above 95%).
+[run]
+source = custom_components/iotawatt
+branch = false
+
+[report]
+fail_under = 95
+show_missing = true
+skip_empty = true

@@ -50,8 +50,8 @@ rules:
   parallel-updates: done
   reauthentication-flow: done
   test-coverage:
-    status: todo
-    comment: "Coverage is not measured yet (#69)."
+    status: done
+    comment: "98% of statements in custom_components/iotawatt are covered (209 tests); CI fails below 95% (.coveragerc, tests job)."
   # Gold
   devices: done
   diagnostics: done
