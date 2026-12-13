@@ -259,3 +259,19 @@ async def test_entity_ids_unchanged_by_migration(hass: HomeAssistant) -> None:
         e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)
     )
     assert before == after
+
+
+async def test_nothing_to_rewrite_leaves_the_registry_alone(
+    hass: HomeAssistant,
+) -> None:
+    """With no sensors to map, the registry is not even looked at."""
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "sensor", DOMAIN, f"{MAC}-input-6-Watts", config_entry=entry
+    )
+
+    async_migrate_unique_ids(hass, entry, {})
+
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{MAC}-input-6-Watts")
