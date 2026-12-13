@@ -69,24 +69,24 @@ def async_migrate_unique_ids(
     for entity_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity_entry.platform != DOMAIN or entity_entry.domain != "sensor":
             continue
-        new_id = mapping.get(entity_entry.unique_id)
-        if new_id is None:
+        target_id = mapping.get(entity_entry.unique_id)
+        if target_id is None:
             continue
-        if registry.async_get_entity_id("sensor", DOMAIN, new_id) is not None:
+        if registry.async_get_entity_id("sensor", DOMAIN, target_id) is not None:
             _LOGGER.warning(
                 "Not migrating %s: unique ID %s is already used by another entity. "
                 "Remove the duplicate entity manually",
                 entity_entry.entity_id,
-                new_id,
+                target_id,
             )
             continue
         _LOGGER.info(
             "Migrating unique ID of %s from %s to %s",
             entity_entry.entity_id,
             entity_entry.unique_id,
-            new_id,
+            target_id,
         )
-        registry.async_update_entity(entity_entry.entity_id, new_unique_id=new_id)
+        registry.async_update_entity(entity_entry.entity_id, new_unique_id=target_id)
 
 
 @callback

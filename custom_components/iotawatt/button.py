@@ -46,7 +46,7 @@ class RestartButton(IotawattEntity[IotawattUpdater], ButtonEntity):
         """Ask the device to restart."""
         api = self.coordinator.api
         connection = getattr(api, "_connection", None)
-        if connection is None:
+        if api is None or connection is None:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="restart_unsupported"
             )

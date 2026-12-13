@@ -34,7 +34,7 @@ from collections.abc import Awaitable, Callable
 import logging
 import math
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx2
 
@@ -107,7 +107,13 @@ class _ListCache:
         self.read_at = -math.inf
 
 
-class GentleMixin:
+if TYPE_CHECKING:
+    from iotawattpy.iotawatt import Iotawatt as _Base
+else:
+    _Base = object
+
+
+class GentleMixin(_Base):
     """Added in front of the library's Iotawatt class by ``build_api``."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:

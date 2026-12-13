@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 import logging
-from typing import Any, override
+from typing import Any, cast, override
 
 from iotawattpy.iotawatt import Iotawatt
 import probatio
@@ -24,10 +24,12 @@ async def read_device(
     hass: HomeAssistant, data: dict[str, str]
 ) -> tuple[dict[str, str], str | None]:
     """Connect to the device; return any errors and the device's MAC address."""
+    # The library's annotation names ``httpx``; Home Assistant now hands out an
+    # ``httpx2`` client, which the library uses the same way.
     iotawatt = Iotawatt(
         "",
         data[CONF_HOST],
-        httpx_client.get_async_client(hass),
+        cast("Any", httpx_client.get_async_client(hass)),
         data.get(CONF_USERNAME),
         data.get(CONF_PASSWORD),
     )
@@ -248,7 +250,6 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
     # (https://github.com/darek-margas/iotawatt_ha, config_flow.py,
     # Apache License 2.0): when the IoTaWatt rejects the stored password,
     # Home Assistant asks for the new one instead of failing on every update.
-    @override
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
