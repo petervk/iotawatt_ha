@@ -62,11 +62,11 @@ rules:
   devices: done
   diagnostics: done
   discovery-update-info:
-    status: todo
-    comment: "Not investigated yet (#75)."
+    status: done
+    comment: "A device found by DHCP or mDNS that is already set up gets its host updated (matched by MAC address)."
   discovery:
-    status: todo
-    comment: "Not investigated yet (#75)."
+    status: done
+    comment: "The firmware announces its device name as DHCP host name and as an mDNS _http._tcp service; both are matched in manifest.json."
   docs-data-update: done
   docs-examples: done
   docs-known-limitations: done
