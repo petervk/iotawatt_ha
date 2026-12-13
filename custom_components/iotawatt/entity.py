@@ -7,6 +7,8 @@ the device they belong to. The device is found by the IoTaWatt's MAC address.
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -14,7 +16,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 
-class IotawattEntity[CoordinatorT: DataUpdateCoordinator](
+class IotawattEntity[CoordinatorT: DataUpdateCoordinator[Any]](
     CoordinatorEntity[CoordinatorT]
 ):
     """An entity of the IoTaWatt device, named after the device."""
