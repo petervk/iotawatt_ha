@@ -73,6 +73,16 @@ Back up Home Assistant before installing or updating.
 **Updating:** new versions appear as an update in Home Assistant. Each release's notes on the [Releases page](https://github.com/petervk/iotawatt_ha/releases) list the changes and the minimum Home Assistant version.
 <!-- ha-marketplace:exclude-end -->
 
+## Setting up
+
+Add the integration under **Settings → Devices & services → Add integration → IoTaWatt**. Setup asks for up to three values:
+
+- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50` (no `http://`). Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
+- **Username** and **Password**: asked only if the IoTaWatt has a login. Use the user name and password you set on the device's own web page. The *user* login is enough for the power and energy sensors; the optional Restart button needs the *admin* login. If the device has no login, Home Assistant does not ask for these two.
+
+Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [docs/entities.md](docs/entities.md#data-updates)). If the password changes later, Home Assistant asks for the new one.
+
+
 ## Going back to the built-in integration
 
 1. Go to **Settings → Marketplace**, open **IoTaWatt (unique IDs + other fixes)** and select **Remove**.
