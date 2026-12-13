@@ -8,8 +8,8 @@
 #   manifest categories and connectivity), with no check ignored, as the
 #   Marketplace catalog requires.
 # - lint: ruff check and ruff format --check, using ruff.toml.
-# - mypy: strict type checking of the integration (mypy.ini). Reports errors
-#   but does not block yet (continue-on-error) while they are being fixed.
+# - mypy: strict type checking of the integration (mypy.ini), so typing errors
+#   cannot creep back in.
 name: CI
 
 on:
@@ -106,9 +106,6 @@ jobs:
 
   mypy:
     runs-on: ubuntu-latest
-    # Reports only, for now: the errors are fixed in follow-up PRs, then this
-    # line is removed to make the check blocking (issue #95).
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
