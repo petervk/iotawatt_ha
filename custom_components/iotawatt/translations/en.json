@@ -1,7 +1,9 @@
 {
   "config": {
     "abort": {
-      "reauth_successful": "Re-authentication was successful"
+      "reauth_successful": "Re-authentication was successful",
+      "reconfigure_successful": "The IoTaWatt details were updated",
+      "wrong_device": "That address belongs to a different IoTaWatt. Use the address of the device this entry was set up for, or add the other device as a new entry."
     },
     "error": {
       "cannot_connect": "Failed to connect",
@@ -15,6 +17,28 @@
           "username": "Username"
         },
         "description": "The IoTawatt device requires authentication. Please enter the username and password and select the Submit button.",
+        "data_description": {
+          "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
+          "password": "The password for that user name."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the IoTaWatt address",
+        "description": "Enter the new host name or IP address. The stored username and password are tried first.",
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "The hostname or IP address of your IoTaWatt device."
+        }
+      },
+      "reconfigure_auth": {
+        "title": "Change the IoTaWatt login",
+        "description": "The IoTaWatt needs a username and password. Enter the current ones.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        },
         "data_description": {
           "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
           "password": "The password for that user name."
