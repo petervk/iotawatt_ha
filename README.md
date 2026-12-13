@@ -4,7 +4,7 @@ A dependable, actively maintained IoTaWatt integration for Home Assistant. It is
 
 It is a community project, not part of Home Assistant, and is based on the built-in integration and the same library (`ha-iotawattpy`). Credit to the original authors is in [Credits](#credits).
 
-![Silver](https://img.shields.io/badge/quality%20scale-silver-c0c0c0) Meets the Silver rules (which include all the Bronze rules) of Home Assistant's integration quality scale (self-assessed; see [quality_scale.yaml](custom_components/iotawatt/quality_scale.yaml)).
+![Gold](https://img.shields.io/badge/quality%20scale-gold-ffd700) Meets the Gold rules (which include all the Bronze and Silver rules) of Home Assistant's integration quality scale (self-assessed; see [quality_scale.yaml](custom_components/iotawatt/quality_scale.yaml)).
 
 ## Why use this instead of the built-in integration or another fork
 
