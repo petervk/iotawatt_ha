@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONNECTION_ERRORS
+from .const import CONNECTION_ERRORS, DOMAIN
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .entity import IotawattEntity
 
@@ -47,7 +47,9 @@ class RestartButton(IotawattEntity[IotawattUpdater], ButtonEntity):
         api = self.coordinator.api
         connection = getattr(api, "_connection", None)
         if connection is None:
-            raise HomeAssistantError("This library version cannot restart the device")
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="restart_unsupported"
+            )
         try:
             response = await connection.get(
                 f"http://{api._ip}{RESTART_PATH}", api._username, api._password
@@ -56,13 +58,19 @@ class RestartButton(IotawattEntity[IotawattUpdater], ButtonEntity):
         except httpx2.HTTPStatusError as err:
             if err.response.status_code in (401, 403):
                 raise HomeAssistantError(
-                    "The IoTaWatt refused the restart: it needs the admin password"
+                    translation_domain=DOMAIN, translation_key="restart_needs_admin"
                 ) from err
             raise HomeAssistantError(
-                f"The IoTaWatt refused the restart: {err}"
+                translation_domain=DOMAIN,
+                translation_key="restart_refused",
+                translation_placeholders={"error": str(err)},
             ) from err
         except CONNECTION_ERRORS as err:
-            raise HomeAssistantError(f"Could not reach the IoTaWatt: {err!r}") from err
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="restart_unreachable",
+                translation_placeholders={"error": repr(err)},
+            ) from err
 
 
 async def async_setup_entry(
