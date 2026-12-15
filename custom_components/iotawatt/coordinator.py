@@ -176,14 +176,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                     raise ConfigEntryAuthFailed("Authentication error") from retry_err
                 raise unreachable_error() from retry_err
         self._last_run = None
-<<<<<<< HEAD
         return filter_sensors(self.api.getSensors())
-=======
-        data = filter_sensors(self.api.getSensors())
-        # Fork change: see missing.py. Returns a copy that still contains
-        # sensors the device left out of this answer, for a limited time.
-        previous = self.data["sensors"] if self.data else {}
-        return {**data, "sensors": self.missing.merge(previous, data["sensors"])}
 
 
 def unreachable_error() -> UpdateFailedUnreachable:
@@ -196,4 +189,3 @@ def unreachable_error() -> UpdateFailedUnreachable:
     return UpdateFailedUnreachable(
         translation_domain=DOMAIN, translation_key="update_unreachable"
     )
->>>>>>> origin/main
