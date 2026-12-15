@@ -716,12 +716,13 @@ async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
 
 
 def test_every_exception_text_is_in_the_english_file() -> None:
-    """The four restart errors each have a text, and the texts name their fields."""
+    """The restart errors and the unreachable-device error each have a text, and the texts name their fields."""
     assert sorted(_EXCEPTION_TEXTS) == [
         "restart_needs_admin",
         "restart_refused",
         "restart_unreachable",
         "restart_unsupported",
+        "update_unreachable",
     ]
     assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
     assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]

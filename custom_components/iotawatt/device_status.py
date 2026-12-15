@@ -23,7 +23,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import CONNECTION_ERRORS
-from .coordinator import IotawattConfigEntry, IotawattUpdater
+from .coordinator import IotawattConfigEntry, IotawattUpdater, unreachable_error
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -261,7 +261,7 @@ class DeviceStatusUpdater(DataUpdateCoordinator[DeviceStatus | None]):
             return None
         if not self._power.last_update_success:
             # Do not add requests while the device is failing to answer.
-            raise UpdateFailed("Skipped while the power readings are failing")
+            raise unreachable_error()
         try:
             response = await connection.get(
                 f"http://{api._ip}{STATUS_PATH}",

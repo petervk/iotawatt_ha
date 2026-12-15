@@ -4,8 +4,7 @@ Fork addition, adapted from No-Signal/ha-iotawatt
 (https://github.com/No-Signal/ha-iotawatt, custom_components/iotawatt/diagnostics.py,
 Apache License 2.0). Changes: the device settings from the status page (the
 ones that rarely change and so have no entity), sensors listed by name so the
-MAC address in their IDs is not included, and fork-specific state (held missing
-sensors, library check) added.
+MAC address in their IDs is not included, and the library check added.
 """
 
 from typing import Any

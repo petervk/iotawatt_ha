@@ -70,6 +70,16 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **How it is tested.** `tests/test_backoff.py`: the wait goes 30, 30, 60, 120, 120, 120 seconds over six failures; one good update goes back to 30 seconds; failures separated by good updates never slow polling.
 
+## An unplugged IoTaWatt is not logged as an error
+
+**The problem (also in core).** When the IoTaWatt stops answering (unplugged, rebooting, Wi-Fi down), Home Assistant wrote an error to the log, although this is an expected state, not a fault in the integration. The quality scale's *log-when-unavailable* rule asks for one plain line when the device goes away and one when it is back.
+
+**What happens now.** A device that does not answer raises Home Assistant's `UpdateFailedUnreachable`. From Home Assistant 2026.12 the log gets one **info** line ("... is unavailable: The IoTaWatt does not answer") on the first failure and one when it recovers. On 2026.11, which lacks that class, behaviour is as before (one error line). The same applies to the 5-minute status read when it is skipped because the power poll is failing.
+
+**What changes for you.** Only the log level of that line. Sensors, retries and waiting times are unchanged.
+
+**How it is tested.** `tests/test_unload_and_logging.py` (one info line for a run of failed polls, one line on recovery) and `tests/test_deprecations_2026_12.py`.
+
 ## Asking for the new password
 
 Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).

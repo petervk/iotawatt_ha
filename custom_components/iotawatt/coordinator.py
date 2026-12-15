@@ -18,8 +18,16 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .compat import api_options, filter_sensors
-from .const import CONNECTION_ERRORS
+from .const import CONNECTION_ERRORS, DOMAIN
 from .gentle import build_api
+
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # Home Assistant 2026.11 does not have it yet.
+
+    class UpdateFailedUnreachable(UpdateFailed):  # type: ignore[no-redef]
+        """Stand-in so one raise works everywhere (plain UpdateFailed logging)."""
+
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -133,7 +141,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             try:
                 is_authenticated = await api.connect()
             except CONNECTION_ERRORS as err:
-                raise UpdateFailed("Connection failed") from err
+                raise unreachable_error() from err
 
             if not is_authenticated:
                 # Fork change: ask the user for the new password (see
@@ -155,7 +163,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 try:
                     is_authenticated = await self.api.connect()
                 except CONNECTION_ERRORS as conn_err:
-                    raise UpdateFailed("Connection failed") from conn_err
+                    raise unreachable_error() from conn_err
                 if not is_authenticated:
                     self.api = None
                     raise ConfigEntryAuthFailed("Authentication error") from err
@@ -166,6 +174,18 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 if _is_unauthorized(retry_err):
                     self.api = None
                     raise ConfigEntryAuthFailed("Authentication error") from retry_err
-                raise UpdateFailed("Connection failed") from retry_err
+                raise unreachable_error() from retry_err
         self._last_run = None
         return filter_sensors(self.api.getSensors())
+
+
+def unreachable_error() -> UpdateFailedUnreachable:
+    """Return the error for a device that does not answer.
+
+    Fork change (see docs/fixes.md): from Home Assistant 2026.12 this logs the
+    first failure at info level ("IoTaWatt is unavailable") instead of error,
+    as the quality scale's log-when-unavailable rule asks.
+    """
+    return UpdateFailedUnreachable(
+        translation_domain=DOMAIN, translation_key="update_unreachable"
+    )
