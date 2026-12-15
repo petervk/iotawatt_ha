@@ -32,12 +32,16 @@ class IotawattEntity[CoordinatorT: DataUpdateCoordinator[Any]](
     ) -> None:
         """Attach to the IoTaWatt's device (found by its MAC address)."""
         super().__init__(coordinator)
-        self._attr_device_info = dr.DeviceInfo(
-            connections={(dr.CONNECTION_NETWORK_MAC, mac)},
-            manufacturer="IoTaWatt",
-            model="IoTaWatt",
-        )
-        # Leave the key out when unknown: an explicit None would clear the
+        # Build the device info in one go, never by item or attribute
+        # assignment: it is a plain dict before Home Assistant 2026.12 and a
+        # dataclass from then on, and the two disagree on item access.
+        # Leave sw_version out when unknown: an explicit None would clear the
         # firmware version another entity of the device has already set.
+        info: dict[str, Any] = {
+            "connections": {(dr.CONNECTION_NETWORK_MAC, mac)},
+            "manufacturer": "IoTaWatt",
+            "model": "IoTaWatt",
+        }
         if sw_version is not None:
-            self._attr_device_info["sw_version"] = sw_version
+            info["sw_version"] = sw_version
+        self._attr_device_info = dr.DeviceInfo(**info)

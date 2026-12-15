@@ -12,11 +12,19 @@ import pytest
 
 from custom_components.iotawatt.entity import IotawattEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import update_coordinator
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .test_backoff import _setup
 
 DEVICE_INFO_WARNING = "which is deprecated as device infos are dataclasses"
+
+
+def _fields(info: object) -> dict[str, object]:
+    """The set fields of a device info (a dict before 2026.12, a dataclass after)."""
+    if hasattr(info, "as_dict"):
+        return info.as_dict()  # type: ignore[no-any-return]
+    return dict(info)  # type: ignore[call-overload]
 
 
 def test_device_info_is_not_used_like_a_dict(
@@ -31,18 +39,20 @@ def test_device_info_is_not_used_like_a_dict(
         entity = IotawattEntity(MagicMock(), "AABBCCDDEEFF", sw_version="02_08_03")
 
     assert DEVICE_INFO_WARNING not in caplog.text
-    assert entity.device_info is not None
-    assert entity.device_info.as_dict()["sw_version"] == "02_08_03"  # type: ignore[union-attr]
+    assert _fields(entity.device_info)["sw_version"] == "02_08_03"
 
 
 def test_unknown_firmware_version_leaves_the_field_unset() -> None:
     """No firmware version known: do not send None, which would clear it."""
     entity = IotawattEntity(MagicMock(), "AABBCCDDEEFF")
 
-    assert entity.device_info is not None
-    assert "sw_version" not in entity.device_info.as_dict()  # type: ignore[union-attr]
+    assert "sw_version" not in _fields(entity.device_info)
 
 
+@pytest.mark.skipif(
+    not hasattr(update_coordinator, "UpdateFailedUnreachable"),
+    reason="needs Home Assistant 2026.12 (older versions log an error as before)",
+)
 async def test_unreachable_device_is_logged_at_info_not_error(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
@@ -55,14 +65,16 @@ async def test_unreachable_device_is_logged_at_info_not_error(
     entry, device = await _setup(hass)
     device.down = True
 
-    with patch("custom_components.iotawatt.coordinator.RETRY_DELAY", 0):
-        with caplog.at_level(logging.INFO):
-            await entry.runtime_data.async_refresh()
+    with (
+        patch("custom_components.iotawatt.coordinator.RETRY_DELAY", 0),
+        caplog.at_level(logging.INFO),
+    ):
+        await entry.runtime_data.async_refresh()
 
     assert isinstance(entry.runtime_data.last_exception, UpdateFailed)
     assert not entry.runtime_data.last_update_success
     update_logs = [
-        r for r in caplog.records if r.name.endswith("update_coordinator")
+        r for r in caplog.records if r.name == "custom_components.iotawatt.coordinator"
     ]
     assert [r.levelno for r in update_logs if "unavailable" in r.getMessage()] == [
         logging.INFO
