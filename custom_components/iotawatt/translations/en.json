@@ -80,6 +80,9 @@
     },
     "restart_unsupported": {
       "message": "This library version cannot restart the device. Update the IoTaWatt library (ha-iotawattpy)."
+    },
+    "update_unreachable": {
+      "message": "The IoTaWatt does not answer"
     }
   },
   "issues": {
