@@ -6,6 +6,7 @@ case replaces the library, because the fake has no way to crash it.
 
 from unittest.mock import patch
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt import coordinator, gentle
@@ -115,6 +116,7 @@ async def test_already_configured_device_aborts(
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
 
 
+@pytest.mark.expect_log("^Unexpected exception$")
 async def test_unexpected_error_shows_unknown(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:

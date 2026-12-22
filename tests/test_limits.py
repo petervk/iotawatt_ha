@@ -106,6 +106,9 @@ def test_sensor_power_factor_is_still_a_percentage() -> None:
     assert entity.native_value == pytest.approx(95.0)
 
 
+@pytest.mark.expect_log(
+    "Ignoring impossible Watts reading .* from IoTaWatt sensor heat_pump;"
+)
 def test_sensor_is_unknown_for_garbage_then_recovers() -> None:
     """One garbage poll gives unknown; the next good poll gives a value again."""
     entity, data = _entity("Watts", -1.2e17)
@@ -115,6 +118,9 @@ def test_sensor_is_unknown_for_garbage_then_recovers() -> None:
     assert entity.native_value == 850.0
 
 
+@pytest.mark.expect_log(
+    "Ignoring impossible WattHours reading .* from IoTaWatt sensor heat_pump;"
+)
 def test_sensor_energy_garbage_is_unknown() -> None:
     """Garbage energy never reaches the state (and so the statistics)."""
     entity, _ = _entity("WattHours", 9.7e18)
@@ -122,6 +128,9 @@ def test_sensor_energy_garbage_is_unknown() -> None:
     assert entity.native_value is None
 
 
+@pytest.mark.expect_log(
+    "Ignoring impossible PF reading .* from IoTaWatt sensor heat_pump;"
+)
 def test_garbage_power_factor_is_not_multiplied() -> None:
     """The rejection happens before the x100 conversion."""
     entity, _ = _entity("PF", 3e17)
@@ -129,6 +138,9 @@ def test_garbage_power_factor_is_not_multiplied() -> None:
     assert entity.native_value is None
 
 
+@pytest.mark.expect_log(
+    "Ignoring impossible Watts reading .* from IoTaWatt sensor heat_pump;"
+)
 def test_warning_is_logged_once_per_hour(
     caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:

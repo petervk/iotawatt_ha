@@ -17,6 +17,7 @@ Shape of the data:
 import logging
 
 from iotawattpy.sensor import Sensor
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
@@ -274,6 +275,7 @@ async def test_wh_last_and_stale_entries_are_untouched(hass: HomeAssistant) -> N
         assert entity.disabled_by is not None, object_id
 
 
+@pytest.mark.expect_log(r"Not migrating sensor\.\w+: unique ID \S+ is already used")
 async def test_collision_input_0_2_is_skipped_with_one_warning(
     hass: HomeAssistant, caplog
 ) -> None:

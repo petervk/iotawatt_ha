@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 import yaml
 
@@ -92,6 +93,9 @@ async def test_new_inputs_and_outputs_appear_without_a_restart(
     assert len(_devices(hass, entry)) == 1
 
 
+@pytest.mark.expect_log(
+    r"IoTaWatt sensor \S+ \(solar(\.wh)?\) (is|was) missing from the device"
+)
 async def test_a_removed_channel_loses_its_entity_but_not_the_device(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:

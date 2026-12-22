@@ -91,6 +91,13 @@ async def test_device_without_mac_still_loads(hass: HomeAssistant) -> None:
     assert entry.unique_id is None
 
 
+# The "unique IDs" errors are the bug in issue #207: take those two patterns out
+# when it is fixed.
+@pytest.mark.expect_log(
+    r"Not setting the unique ID of twin\.local",
+    r"does not generate unique IDs\. ID \S+-status-connectivity already exists",
+    r"does not generate unique IDs\. ID \S+-input-1-Watts already exists",
+)
 async def test_two_old_entries_for_one_device_both_load(hass: HomeAssistant) -> None:
     """Only one entry can hold the MAC; the other still loads, without one."""
     first = _old_entry(hass, "old.local")
