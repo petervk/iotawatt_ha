@@ -68,12 +68,13 @@ Attributes on every one: `type` (`Input` or `Output`), and for inputs also `chan
 | PF (power factor) | % (the device's 0 to 1 value times 100) | power factor | measurement | no |
 | VA | VA | apparent power | measurement | no |
 | VAR | var | reactive power | measurement | no |
-| VARh | varh | reactive energy | measurement | no |
+| VARh | VARh | none | measurement | no |
 | any other unit | none | none | none | yes |
 
 Notes:
 
 - Energy sensors (WattHours) **count from the start of the day** on the IoTaWatt (it integrates daily) and reset at its midnight. `last_reset` carries that time, so Home Assistant's statistics and the Energy dashboard handle the reset. They are not lifetime totals.
+- VARh sensors show the reactive energy **since the previous reading** (about 30 seconds), not a running total. So they have no device class, which in Home Assistant is for running totals.
 - Power can be negative where it is real, for example solar feed-in or export.
 - Impossible values (for example -1e17 W, which an unstable IoTaWatt can send) are ignored: the sensor shows *unknown* for that update. The limits are guesses and are listed in [fixes.md](fixes.md#rejecting-impossible-readings).
 - Disabled sensors are created but off. Turn them on under **Settings → Devices & services → Entities**.

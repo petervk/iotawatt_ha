@@ -80,7 +80,7 @@ rules:
   entity-category: done
   entity-device-class:
     status: done
-    comment: "Every channel sensor has a device class (VARh uses reactive_energy, unit varh; tests/test_reactive_energy.py) and so does every diagnostic sensor that has one; text-only diagnostics have none."
+    comment: "Every sensor that can have a device class has one; text-only diagnostics have none. VARh has none, as in core: the device reports the reactive energy of the last interval, which needs state class measurement, and the reactive_energy device class only allows total and total_increasing (tests/test_reactive_energy.py)."
   entity-disabled-by-default: done
   entity-translations:
     status: exempt

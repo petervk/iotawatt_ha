@@ -7,7 +7,7 @@ from .compat import async_check_library
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .device_status import DeviceStatusUpdater
 from .migrate import async_migrate_unique_ids, async_set_entry_unique_id
-from .reactive_energy import async_rename_reactive_energy_statistics
+from .reactive_energy import async_restore_reactive_energy_statistics
 from .retired import async_remove_retired_entities
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
@@ -29,8 +29,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IotawattConfigEntry) -> 
     )
     async_migrate_unique_ids(hass, entry, coordinator.data["sensors"])
     async_remove_retired_entities(hass, entry)
-    # Fork addition: keep the history of reactive energy sensors (unit VARh -> varh).
-    await async_rename_reactive_energy_statistics(hass, entry)
+    # Fork addition: keep the history of reactive energy sensors (unit varh -> VARh).
+    await async_restore_reactive_energy_statistics(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
 
