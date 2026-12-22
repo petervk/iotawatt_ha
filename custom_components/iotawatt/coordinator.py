@@ -151,6 +151,11 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 # docs/fixes.md). Core raises UpdateFailed and keeps failing.
                 raise ConfigEntryAuthFailed("Authentication error")
 
+            # Fork change: connect() just read the MAC address, so tell the
+            # library not to read it again at the first update (see
+            # docs/fixes.md). An older library without the flag is unaffected.
+            if hasattr(api, "_getMACFlag"):
+                api._getMACFlag = True
             self.api = api
 
         try:

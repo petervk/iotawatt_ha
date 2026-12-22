@@ -62,7 +62,7 @@ async def test_setup_reads_the_fake_device(hass: HomeAssistant, fake_iotawatt) -
     assert states["solar"] == "-400"
     assert states["total"] == "450"
     assert states["heat_pump.wh"] == "7"
-    assert fake_iotawatt.paths[2:4] == [
+    assert fake_iotawatt.paths[1:3] == [
         "/status?inputs=yes&outputs=yes",
         "/query?show=series",
     ]
@@ -82,6 +82,15 @@ async def test_a_new_reading_arrives_on_the_next_poll(
     await _refresh(hass, entry)
 
     assert _states(hass, entry)["heat_pump"] == "1200"
+
+
+async def test_setup_asks_for_the_mac_address_once(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """Setup reads /status?wifi=yes once, not again at the first update."""
+    await _setup(hass, fake_iotawatt.host)
+
+    assert fake_iotawatt.paths.count("/status?wifi=yes") == 1
 
 
 async def test_passwords_use_digest_authentication(
