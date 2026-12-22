@@ -60,7 +60,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `gentle.py` — gentler polling and refusing garbled answers (stopgap for the library).
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
-- `config_flow.py` — setup, and asking for a new password (reauth).
+- `config_flow.py` — setup, discovery (DHCP and mDNS), Reconfigure, and asking for a new password (reauth).
 - `retired.py` — deletes diagnostic entities folded away after 2.9.x from the entity registry (delete it once nobody upgrades from 2.9.x).
 - `button.py` — the restart button (off by default; the only `/command` action offered).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.

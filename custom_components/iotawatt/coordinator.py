@@ -149,7 +149,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             if not is_authenticated:
                 # Fork change: ask the user for the new password (see
                 # docs/fixes.md). Core raises UpdateFailed and keeps failing.
-                raise ConfigEntryAuthFailed("Authentication error")
+                raise auth_error()
 
             # Fork change: connect() just read the MAC address, so tell the
             # library not to read it again at the first update (see
@@ -174,14 +174,14 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                     raise unreachable_error() from conn_err
                 if not is_authenticated:
                     self.api = None
-                    raise ConfigEntryAuthFailed("Authentication error") from err
+                    raise auth_error() from err
             try:
                 await self.api.update(lastUpdate=self._last_run)
             except CONNECTION_ERRORS as retry_err:
                 self._expire_lists()
                 if _is_unauthorized(retry_err):
                     self.api = None
-                    raise ConfigEntryAuthFailed("Authentication error") from retry_err
+                    raise auth_error() from retry_err
                 raise unreachable_error() from retry_err
         self._last_run = None
         data = filter_sensors(self.api.getSensors())
@@ -189,6 +189,17 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         # sensors the device left out of this answer, for a limited time.
         previous = self.data["sensors"] if self.data else {}
         return {**data, "sensors": self.missing.merge(previous, data["sensors"])}
+
+
+def auth_error() -> ConfigEntryAuthFailed:
+    """Return the error for a rejected username or password.
+
+    Fork change (see docs/fixes.md): shown on the integration page, so it is
+    translated.
+    """
+    return ConfigEntryAuthFailed(
+        translation_domain=DOMAIN, translation_key="auth_failed"
+    )
 
 
 def unreachable_error() -> UpdateFailedUnreachable:

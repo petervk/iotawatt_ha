@@ -9,11 +9,16 @@ from iotawattpy.iotawatt import Iotawatt
 import probatio
 from yarl import URL
 
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    SOURCE_IGNORE,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import httpx_client
+from homeassistant.helpers import entity_registry as er, httpx_client
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -309,11 +314,40 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_finish_reconfigure(self, mac: str | None) -> ConfigFlowResult:
         """Save the new details if the same device answered, then reload."""
         entry = self._get_reconfigure_entry()
+        unique_id = entry.unique_id
         if mac:
             await self.async_set_unique_id(mac, raise_on_progress=False)
-            self._abort_if_unique_id_mismatch(reason="wrong_device")
+            if unique_id is not None:
+                self._abort_if_unique_id_mismatch(reason="wrong_device")
+            else:
+                # Fork change: an entry from before unique IDs (docs/fixes.md).
+                if not self._matches_registered_entities(entry, mac):
+                    return self.async_abort(reason="wrong_device")
+                other = self.hass.config_entries.async_entry_for_domain_unique_id(
+                    DOMAIN, mac
+                )
+                if other is None:
+                    unique_id = mac
+                elif other.source != SOURCE_IGNORE:
+                    return self.async_abort(reason="used_by_other_entry")
         return self.async_update_reload_and_abort(
-            entry, title=self._data[CONF_HOST], data_updates=self._data
+            entry,
+            unique_id=unique_id,
+            title=self._data[CONF_HOST],
+            data_updates=self._data,
+        )
+
+    def _matches_registered_entities(self, entry: ConfigEntry, mac: str) -> bool:
+        """Return False if the entry's entities belong to another device.
+
+        Every unique ID this integration creates starts with the device's MAC. An
+        entry without any entities cannot be told apart, so any device matches.
+        """
+        entities = er.async_entries_for_config_entry(
+            er.async_get(self.hass), entry.entry_id
+        )
+        return not entities or any(
+            entity.unique_id.upper().startswith(mac) for entity in entities
         )
 
     # Fork addition, adapted from darek-margas/iotawatt_ha
