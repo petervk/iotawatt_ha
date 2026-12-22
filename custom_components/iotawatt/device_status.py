@@ -10,16 +10,22 @@ and ``outputs`` (the library already reads those every 30 seconds): ``stats``,
 ``wifi``, ``datalogs``, ``uploaders``, ``device`` and ``passwords``. The
 answer is still small JSON, much less than the inputs and outputs request that
 runs every update.
+
+While the power poll fails no status is asked for. When it works again the
+status is read once, without waiting for the next interval, but no sooner than
+``RECOVERY_MIN_GAP`` after the previous read.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
+import time
 from typing import Any, override
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -47,6 +53,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # Seconds between two status reads. A guess: slow enough to be a negligible load.
 STATUS_INTERVAL = timedelta(minutes=5)
+
+# Shortest time between a status read and the extra one after the power poll
+# recovers, so a flapping device is not asked at every recovery. A guess.
+RECOVERY_MIN_GAP = timedelta(minutes=2)
 
 STATUS_PATH = (
     "/status?stats=yes&wifi=yes&datalogs=yes&uploaders=yes&device=yes&passwords=yes"
@@ -257,6 +267,45 @@ class DeviceStatusUpdater(DataUpdateCoordinator[DeviceStatus | None]):
             update_interval=STATUS_INTERVAL,
         )
         self._power = power
+        self._power_ok = power.last_update_success
+        self._last_read: float | None = None  # monotonic time of the last request
+        self._cancel_recovery: CALLBACK_TYPE | None = None
+        entry.async_on_unload(power.async_add_listener(self._async_power_polled))
+        entry.async_on_unload(self._async_cancel_recovery)
+
+    @callback
+    def _async_power_polled(self) -> None:
+        """Arrange one status read when the power poll recovers from a failure."""
+        was_ok, self._power_ok = self._power_ok, self._power.last_update_success
+        if not self._power_ok:
+            self._async_cancel_recovery()
+            return
+        if was_ok:
+            return
+        wait = 0.0
+        if self._last_read is not None:
+            since = time.monotonic() - self._last_read
+            wait = RECOVERY_MIN_GAP.total_seconds() - since
+        if wait > 0:
+            self._cancel_recovery = async_call_later(
+                self.hass, wait, self._async_read_after_recovery
+            )
+        else:
+            self.config_entry.async_create_background_task(
+                self.hass, self.async_refresh(), f"{self.name} after recovery"
+            )
+
+    @callback
+    def _async_cancel_recovery(self) -> None:
+        """Drop the extra read that is waiting, if there is one."""
+        if self._cancel_recovery is not None:
+            self._cancel_recovery()
+            self._cancel_recovery = None
+
+    async def _async_read_after_recovery(self, _now: datetime) -> None:
+        """Do the extra read; the next regular one is timed from it."""
+        self._cancel_recovery = None
+        await self.async_refresh()
 
     @override
     async def _async_update_data(self) -> DeviceStatus | None:
@@ -269,6 +318,9 @@ class DeviceStatusUpdater(DataUpdateCoordinator[DeviceStatus | None]):
         if not self._power.last_update_success:
             # Do not add requests while the device is failing to answer.
             raise unreachable_error()
+        # This read also serves as the one that was waiting after a recovery.
+        self._async_cancel_recovery()
+        self._last_read = time.monotonic()
         try:
             response = await connection.get(
                 f"http://{api._ip}{STATUS_PATH}",

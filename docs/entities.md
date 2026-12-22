@@ -41,7 +41,7 @@ The integration **polls** the device over the local network. Nothing is pushed.
 | What | How often | Request |
 | --- | --- | --- |
 | Power and energy sensors | every 30 seconds | the library's usual queries. Its lists of inputs and outputs are read every 10 minutes, not every 30 seconds. |
-| Diagnostic sensors | every 5 minutes | one `/status` request (a few hundred bytes to about 1 KB) |
+| Diagnostic sensors | every 5 minutes, and once after the power poll recovers from a failure (at least 2 minutes after the previous read) | one `/status` request (a few hundred bytes to about 1 KB) |
 
 - A failed power poll is retried once after 2 seconds. After 3 failed polls in a row the wait doubles, up to 2 minutes, and returns to 30 seconds after the first success.
 - The diagnostic read is skipped while the power poll is failing, and is never retried, so a struggling device is not asked for more.
