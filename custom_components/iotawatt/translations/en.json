@@ -80,6 +80,9 @@
     "restart_unsupported": {
       "message": "This library version cannot restart the device. Update the IoTaWatt library (ha-iotawattpy)."
     },
+    "wrong_device": {
+      "message": "The address now belongs to a different IoTaWatt than the one this entry was set up for. Use Reconfigure to enter the right address, or add the other IoTaWatt as a new entry."
+    },
     "auth_failed": {
       "message": "The IoTaWatt rejected the username or password"
     },

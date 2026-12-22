@@ -730,6 +730,7 @@ def test_every_exception_text_is_in_the_english_file() -> None:
         "restart_unsupported",
         "status_failed",
         "update_unreachable",
+        "wrong_device",
     ]
     assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
     assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]

@@ -118,11 +118,21 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **The problem.** The built-in integration has no way to change the host or login of an existing entry. After a new router or a fixed-address change, the only way out is to remove the integration and add it again, which loses the entity names and customisations.
 
-**What happens now.** **Reconfigure** (three-dot menu of the entry) shows the host, the username and an empty password field. An empty password keeps the stored one (only for the same username), so a new address needs nothing else. The login can be changed even if the stored one still works, for example from *user* to *admin* for the Restart button. Emptying the username removes the stored login. The stored password is never shown. If the device rejects the login, the form says so and nothing is saved. It saves only if the same device answers (the MAC address must equal the entry's unique ID); a different IoTaWatt is refused, so entities can never be attached to the wrong device. The entry's unique ID, entities and history are kept, and the integration reloads.
+**What happens now.** **Reconfigure** (three-dot menu of the entry) shows the host, the username and an empty password field. An empty password keeps the stored one (only for the same username), so a new address needs nothing else. The login can be changed even if the stored one still works, for example from *user* to *admin* for the Restart button. Emptying the username removes the stored login. The stored password is never shown. If the device rejects the login, the form says so and nothing is saved. It saves only if the same device answers (the MAC address must equal the entry's unique ID); a different IoTaWatt is refused, and Reconfigure can't attach entities to the wrong device. The entry's unique ID, entities and history are kept, and the integration reloads.
 
 An entry made before unique IDs has none until it first starts successfully, which it can't if the device has moved. Reconfigure accepts it and gives it the device's MAC address. If the entry still has entities, their unique IDs (which start with the MAC address) must match, so a different IoTaWatt is still refused; an entry with no entities accepts whichever device answers. If another entry already holds that MAC address, the change is refused.
 
 **How it is tested.** `tests/test_reconfigure.py`: a new address for the same device is saved and reloads, a working login can be swapped for another, the login can be removed only if the device allows it, the password is never filled in, an unreachable host and a wrong password show errors and change nothing, a different device is refused with either the stored or a newly typed login, and an entry without a unique ID can be reconfigured, but not to another device or one already set up.
+
+## Refusing a different IoTaWatt
+
+**The problem.** If the stored address comes to belong to another IoTaWatt (two devices swapping DHCP addresses, or a replaced unit), the built-in integration loads it anyway. The other device's sensors appear under the entry, the first device's become unavailable, and nothing says why. The password prompt accepts a different device too.
+
+**What happens now.** When the integration connects, it compares the device's MAC address with the entry's unique ID (ignoring upper and lower case). If they differ, setup stops before reading any sensors or creating or renaming any entity, the entry shows why, and Home Assistant keeps retrying, so it recovers by itself once the address is right again (for example when discovery corrects it). The password prompt refuses a different device and saves nothing. No request is added. An entry without a unique ID, or a device that reports no MAC address, loads as before.
+
+**Limit.** The check happens when the integration connects (startup, reload, or after a new password). An address that changes hands while the integration is running is only noticed at the next one; checking on every poll would cost the IoTaWatt an extra request each time.
+
+**How it is tested.** `tests/test_wrong_device.py`, against the fake device.
 
 ## Finding the IoTaWatt on the network
 

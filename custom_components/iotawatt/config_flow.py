@@ -23,6 +23,7 @@ from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import CONNECTION_ERRORS, DOMAIN
+from .unique_id import is_other_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -370,7 +371,11 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             data = {**entry.data, **user_input}
-            if not (errors := await validate_input(self.hass, data)):
+            errors, mac = await read_device(self.hass, data)
+            if not errors:
+                # Fork change: the new login must be for the same device.
+                if is_other_device(entry.unique_id, mac):
+                    return self.async_abort(reason="wrong_device")
                 return self.async_update_reload_and_abort(
                     entry, data_updates=user_input
                 )
