@@ -53,7 +53,7 @@ Why it is built this way, and how each part is tested, is in [fixes.md](fixes.md
 
 ## Power and energy sensors (inputs and outputs)
 
-One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. These names are not translated, because they are the names you typed on the IoTaWatt; every other entity name (diagnostic sensors, the Restart button) is translated. The unit (and so the kind of sensor) comes from the IoTaWatt as well: each input or output gives one sensor in that unit, and if the unit is Watts it also gives an energy (Wh) sensor.
+One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. These names are not translated, because they are the names you typed on the IoTaWatt; every other entity name (diagnostic sensors, the Restart button) is translated. The unit (and so the kind of sensor) comes from the IoTaWatt as well: each input or output gives one sensor in that unit, and if the unit is Watts it also gives an energy (Wh) sensor. A unit changed on the IoTaWatt is picked up without a restart, within about 10 minutes (see [docs/fixes.md](fixes.md#a-changed-unit-is-picked-up-without-a-restart)).
 
 There is only ever one device, so there are no stale devices to clean up. When you delete a channel or output on the IoTaWatt, its enabled sensors are removed if Home Assistant is running (after the short wait described under *When an entity is unavailable or unknown*) and the device stays. Some sensors can be left behind: see [Leftover sensors](#leftover-sensors).
 
@@ -150,13 +150,14 @@ Because an output has no permanent ID on the device, **renaming an output on the
 
 ## Leftover sensors
 
-The integration keeps some old entries on purpose, because deleting an entity also loses its name, area and settings. This happens in three cases:
+The integration keeps some old entries on purpose, because deleting an entity also loses its name, area and settings. This happens in four cases:
 
 | Case | What you see | How to delete |
 | --- | --- | --- |
 | A channel or output was deleted or renamed while Home Assistant was off, or while the integration was not loaded | its sensors stay *unavailable* | delete them |
 | The deleted or renamed channel or output had sensors that are off (Volts, Amps, VA, PF and so on) | the disabled entries stay, even if Home Assistant was running | enable them first, then delete them |
 | An uploader was removed on the IoTaWatt | its two sensors show *unknown* | reload the integration (**Settings → Devices & services → IoTaWatt**, three-dot menu → **Reload**), then delete them |
+| An input's unit was changed, or an input or output is no longer in Watts | the input's old sensor, or the energy sensor, stays *unavailable* | delete them |
 
 To delete one, go to **Settings → Devices & services → Entities**, select the entity, open its settings (the cog) and choose **Delete**. Home Assistant only offers **Delete** once the integration no longer provides the entity, which is why the disabled and uploader cases need the extra step.
 
