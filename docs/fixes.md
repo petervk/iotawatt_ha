@@ -96,7 +96,9 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **What happens now.** **Reconfigure** (three-dot menu of the entry) asks for the new host and tries the stored login there. If the device wants a different login it asks for the username and password too. It saves only if the same device answers (the MAC address must equal the entry's unique ID); a different IoTaWatt is refused, so entities can never be attached to the wrong device. The entry's unique ID, entities and history are kept, and the integration reloads.
 
-**How it is tested.** `tests/test_reconfigure.py`: a new address for the same device is saved and reloads, an unreachable host and a wrong password show errors and change nothing, a different device is refused both at the address step and after the login step.
+An entry made before unique IDs has none until it first starts successfully, which it can't if the device has moved. Reconfigure accepts it and gives it the device's MAC address. If the entry still has entities, their unique IDs (which start with the MAC address) must match, so a different IoTaWatt is still refused; an entry with no entities accepts whichever device answers. If another entry already holds that MAC address, the change is refused.
+
+**How it is tested.** `tests/test_reconfigure.py`: a new address for the same device is saved and reloads, an unreachable host and a wrong password show errors and change nothing, a different device is refused both at the address step and after the login step, and an entry without a unique ID can be reconfigured, but not to another device or one already set up.
 
 ## Finding the IoTaWatt on the network
 
