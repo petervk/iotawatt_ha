@@ -147,13 +147,15 @@ The library also trusts the shape of every answer. One of those projects found t
 
 **How it is tested.** `tests/test_fake_device.py`: setup against the fake IoTaWatt reads `/status?wifi=yes` exactly once.
 
-## Reactive energy sensors use Home Assistant's device class
+## Reactive energy statistics from 2.11.0 and 2.11.1
 
-The built-in integration gives the reactive energy (VARh) sensors no device class and the unit text `VARh`. The fork uses the `reactive_energy` device class, whose unit is `varh` (same quantity, different spelling), so Home Assistant can convert and group them like other energy sensors. The state class stays `measurement`; entity IDs and unique IDs are unchanged.
+The reactive energy (VARh) sensors are set up as in the built-in integration: no device class, state class `measurement`, unit `VARh`. The value is the reactive energy **since the previous reading** (about 30 seconds), not a running total.
 
-**Migration.** Home Assistant treats a changed unit as a different one and shows a "units changed" notice for any sensor with recorded statistics. At setup `reactive_energy.py` renames the unit of this entry's existing `VARh` statistics to `varh` (and sets the unit class), before the sensors start (the manifest lists `recorder` under `after_dependencies`, so the recorder is set up first when it is used). History is kept as it is; only the unit text changes. Delete the module once nobody upgrades from 2.10.x or older. These sensors are off by default, so few installs are affected.
+2.11.0 and 2.11.1 used Home Assistant's `reactive_energy` device class (unit `varh`). That class only allows running totals, so Home Assistant logged a warning for every enabled VARh sensor (issue #193).
 
-**How it is tested.** `tests/test_reactive_energy.py`, with the real recorder: the sensor has device class `reactive_energy` and unit `varh`; statistics recorded as `VARh` keep their values, are now `varh` and Home Assistant's statistics validation reports no issue; other sensors' statistics are untouched; setup without history works.
+**Migration.** Home Assistant treats a changed unit, even in spelling, as a different one and shows a "units changed" notice for any sensor with recorded statistics. At setup `reactive_energy.py` renames this entry's VARh statistics that are recorded as `varh` back to `VARh`; history is kept as it is. It checks only when the device has a VARh sensor, and once a check has succeeded it does not check again. A database error is logged, setup carries on and the next start tries again (issue #198). Delete the module once nobody upgrades from 2.11.x. One limit: after going back to 2.11.x and upgrading again, the check does not repeat; use Home Assistant's notice to update the unit.
+
+**How it is tested.** `tests/test_reactive_energy.py`, with the real recorder: the sensor has no device class, unit `VARh` and logs no warning; statistics recorded as `varh` keep their values and are now `VARh`; statistics already in `VARh` are untouched; statistics validation reports no issue in either case; other sensors' statistics are untouched; a failing lookup does not stop setup; there is no lookup without a VARh sensor or after it has been done. It also checks that no sensor description pairs a device class with a state class Home Assistant does not allow.
 
 ## Device diagnostic sensors (an addition, not a fix)
 
