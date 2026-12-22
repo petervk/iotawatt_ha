@@ -9,9 +9,10 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_DHCP, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 MAC = "AA:BB:CC:DD:EE:FF"
 OTHER_MAC = "11:22:33:44:55:66"
@@ -149,6 +150,33 @@ async def test_different_device_aborts(hass: HomeAssistant, network: _Network) -
     assert result["reason"] == "wrong_device"
     assert entry.data["host"] == OLD_HOST
     assert entry.unique_id == "AABBCCDDEEFF"
+
+
+async def test_different_device_that_is_also_discovered_aborts(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """A waiting discovery card for the other device does not change the answer."""
+    network.devices["other.local"] = (OTHER_MAC, None)
+    entry = await _entry(hass)
+    discovered = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_DHCP},
+        data=DhcpServiceInfo(
+            ip="other.local",
+            hostname="iotawatt",
+            macaddress=OTHER_MAC.replace(":", "").lower(),
+        ),
+    )
+    assert discovered["type"] is FlowResultType.FORM
+    result = await _start(hass, entry)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "other.local"}
+    )
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_device"
+    assert entry.data["host"] == OLD_HOST
 
 
 async def test_password_changed_on_device_asks_for_login(
