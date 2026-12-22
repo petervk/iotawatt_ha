@@ -21,6 +21,7 @@ from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS, DOMAIN
 from .gentle import build_api
 from .missing import MissingSensorTracker
+from .unit_change import stale_energy_keys
 
 try:
     from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
@@ -94,6 +95,8 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         self._last_run: datetime | None = None
         self._failures = 0
         self.missing = MissingSensorTracker()
+        # Fork addition: energy sensors left over from a unit change.
+        self.stale_energy: set[str] = set()
 
     def update_last_run(self, last_run: datetime) -> None:
         """Notify coordinator of a sensor last update time."""
@@ -188,7 +191,14 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         # Fork change: see missing.py. Returns a copy that still contains
         # sensors the device left out of this answer, for a limited time.
         previous = self.data["sensors"] if self.data else {}
-        return {**data, "sensors": self.missing.merge(previous, data["sensors"])}
+        # Fork change: see unit_change.py. Left out of both, so that
+        # missing.py does not hold them as if the device had dropped them.
+        self.stale_energy = stale_energy_keys(data["sensors"])
+        live, previous = (
+            {k: v for k, v in sensors.items() if k not in self.stale_energy}
+            for sensors in (data["sensors"], previous)
+        )
+        return {**data, "sensors": self.missing.merge(previous, live)}
 
 
 def unreachable_error() -> UpdateFailedUnreachable:

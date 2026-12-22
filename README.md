@@ -12,7 +12,7 @@ It is a community project, not part of Home Assistant, built on the built-in int
 ## Why use this instead of the built-in integration
 
 - **Every sensor is manageable.** The built-in integration gives unique IDs only to inputs, so outputs can't be renamed, given an area or managed in the UI. Here, inputs and outputs all have unique IDs and sit on the IoTaWatt device. See [Unique IDs for outputs](#unique-ids-for-outputs).
-- **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish are kept, a dropped request is retried once, and waits grow while the device keeps failing. Each fix, with its limits and how it is tested, is in [docs/fixes.md](docs/fixes.md).
+- **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish are kept, a changed unit is picked up without a restart, a dropped request is retried once, and waits grow while the device keeps failing. Each fix, with its limits and how it is tested, is in [docs/fixes.md](docs/fixes.md).
 - **It is gentle on the device.** Polling stays at 30 seconds, channel lists are read every 10 minutes, requests are spaced out and garbled answers are refused. The IoTaWatt is a small chip that crashes under load ([why](docs/stability.md)).
 - **You can see how the device is doing.** Connection, restarts, Wi-Fi, free memory, data log delay and clock battery sensors, an optional Restart button, and a diagnostics download for bug reports.
 - **Setup is easy to keep working.** The IoTaWatt is found automatically, a changed address is picked up, **Reconfigure** changes the address or login without losing history, and a changed password is asked for instead of leaving sensors unavailable.
