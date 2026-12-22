@@ -10,7 +10,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
-from homeassistant.config_entries import SOURCE_DHCP, SOURCE_ZEROCONF
+from homeassistant.config_entries import SOURCE_DHCP, SOURCE_USER, SOURCE_ZEROCONF
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -227,3 +227,97 @@ async def test_device_that_goes_away_before_the_click_is_not_added(
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "cannot_connect"
+
+
+async def _discover(hass: HomeAssistant, source, info):
+    """Start a discovery flow, leaving its card waiting."""
+    return await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": source}, data=info()
+    )
+
+
+async def _add_by_hand(hass: HomeAssistant, host: str = HOST):
+    """Add integration -> IoTaWatt, with the address typed in."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": host}
+    )
+
+
+async def _log_in(hass: HomeAssistant, result):
+    """Fill in the login form of a flow."""
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"username": "admin", "password": "secret"}
+    )
+
+
+@pytest.mark.parametrize("password", [None, "secret"])
+@pytest.mark.parametrize(
+    ("source", "info"), [(SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)]
+)
+async def test_offered_device_can_be_added_by_hand(
+    hass: HomeAssistant, source, info, password
+):
+    """A waiting discovery card does not block adding the device, and goes away."""
+    DEVICES[HOST] = (MAC, password)
+    await _discover(hass, source, info)
+
+    result = await _add_by_hand(hass)
+    if password:
+        assert result["step_id"] == "auth"
+        result = await _log_in(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == MAC
+    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
+
+
+@pytest.mark.parametrize(
+    ("finished", "other"),
+    [
+        ((SOURCE_ZEROCONF, zeroconf), (SOURCE_DHCP, dhcp)),
+        ((SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)),
+    ],
+)
+async def test_either_of_two_cards_can_be_finished(
+    hass: HomeAssistant, finished, other
+):
+    """With a card from DHCP and one from mDNS, finishing one removes both."""
+    DEVICES[HOST] = (MAC, "secret")
+    first = await _discover(hass, *other)
+    second = await _discover(hass, *finished)
+    assert first["type"] is FlowResultType.FORM
+    assert second["type"] is FlowResultType.FORM
+
+    result = await hass.config_entries.flow.async_configure(second["flow_id"], {})
+    result = await _log_in(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
+
+
+async def test_card_for_another_device_stays(hass: HomeAssistant):
+    """Adding one device leaves the card of a different one alone."""
+    DEVICES[HOST] = (MAC, None)
+    DEVICES[NEW_HOST] = ("112233445566", "secret")
+    await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_ZEROCONF}, data=zeroconf(NEW_HOST)
+    )
+
+    result = await _add_by_hand(hass)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(hass.config_entries.flow.async_progress_by_handler(DOMAIN)) == 1
+
+
+async def test_second_automatic_discovery_is_still_refused(hass: HomeAssistant):
+    """Home Assistant seeing the device again does not add a second card."""
+    DEVICES[HOST] = (MAC, None)
+    await _discover(hass, SOURCE_DHCP, dhcp)
+
+    for source, info in ((SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)):
+        result = await _discover(hass, source, info)
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "already_in_progress"

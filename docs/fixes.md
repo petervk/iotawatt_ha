@@ -116,9 +116,11 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **What happens now.** Home Assistant offers a found device as a discovered entry. The integration first checks that it answers (one small request), then asks for confirmation, and asks for the login if the device wants one. A DHCP announcement carries the MAC address, which is the entry's unique ID; for an mDNS announcement the MAC is read from the device. If that MAC already has an entry, nothing new is offered and the entry's host is updated to the new address, so a changed address fixes itself (discovery-update-info).
 
+A waiting discovered card does not stop you from adding the device another way (**Add integration**, or the other card when both DHCP and mDNS found it), and adding it closes the leftover card. Before this, it was refused with "already in progress"; only automatic discovery is refused that way now. **Reconfigure** pointed at a different device that is waiting as discovered says it is the wrong device.
+
 **Limits.** A device renamed to something that does not start with `iotawatt` is not found; add it by hand as before. Discovery only runs while the device announces itself (at boot, on DHCP renewal and on mDNS refresh).
 
-**How it is tested.** `tests/test_discovery.py`: a found device (DHCP and mDNS) is offered, confirmed and added with its MAC as unique ID, also with a login; a known device at a new address keeps its entry and gets the new host; an unreachable or vanished device is not offered; a wrong login shows the error; the manifest lists both matchers.
+**How it is tested.** `tests/test_discovery.py`: a found device (DHCP and mDNS) is offered, confirmed and added with its MAC as unique ID, also with a login; a known device at a new address keeps its entry and gets the new host; an unreachable or vanished device is not offered; a wrong login shows the error; a device with a waiting card can be added by hand or from the other card, and no card is left over; another device's card stays; the manifest lists both matchers. `tests/test_reconfigure.py` covers Reconfigure with a discovered other device.
 
 ## The same IoTaWatt can't be added twice
 

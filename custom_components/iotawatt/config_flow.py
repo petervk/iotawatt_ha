@@ -85,7 +85,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         errors, mac = await read_device(self.hass, user_input)
         if not errors:
             await self._async_use_device_id(mac)
-            return self.async_create_entry(title=user_input[CONF_HOST], data=user_input)
+            return self._async_add_device(user_input)
 
         if errors == {"base": "invalid_auth"}:
             self._data.update(user_input)
@@ -93,14 +93,19 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
-    async def _async_use_device_id(self, mac: str | None) -> None:
+    async def _async_use_device_id(
+        self, mac: str | None, *, raise_on_progress: bool = False
+    ) -> None:
         """Use the device's MAC as the unique ID; stop if it is already set up.
 
         A device found on the network that is already set up gets its address
         updated (discovery-update-info), so a changed IP never needs a manual fix.
+
+        Only automatic discovery sets ``raise_on_progress``: it must not add a
+        second card, while someone adding the device must not be stopped by one.
         """
         if mac:
-            await self.async_set_unique_id(mac)
+            await self.async_set_unique_id(mac, raise_on_progress=raise_on_progress)
             updates = {CONF_HOST: self._data[CONF_HOST]} if self._discovered else None
             self._abort_if_unique_id_configured(updates=updates)
 
@@ -132,7 +137,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         if errors == {"base": "cannot_connect"}:
             return self.async_abort(reason="cannot_connect")
         if not errors:
-            await self._async_use_device_id(mac or read_mac)
+            await self._async_use_device_id(mac or read_mac, raise_on_progress=True)
         self.context["title_placeholders"] = {"host": host}
         return await self.async_step_discovery_confirm()
 
@@ -150,7 +155,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_auth()
         if errors:
             return self.async_abort(reason="cannot_connect")
-        return self.async_create_entry(title=self._data[CONF_HOST], data=self._data)
+        return self._async_add_device(self._data)
 
     async def async_step_auth(
         self, user_input: dict[str, Any] | None = None
@@ -182,6 +187,18 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             )
 
         await self._async_use_device_id(mac)
+        return self._async_add_device(data)
+
+    def _async_add_device(self, data: dict[str, Any]) -> ConfigFlowResult:
+        """Create the entry and close other cards waiting for the same address.
+
+        Home Assistant closes other flows with the same unique ID itself. A card
+        from mDNS for a device with a password has no MAC yet, so match its host.
+        """
+        for flow in self._async_in_progress():
+            placeholders = flow["context"].get("title_placeholders", {})
+            if placeholders.get("host") == data[CONF_HOST]:
+                self.hass.config_entries.flow.async_abort(flow["flow_id"])
         return self.async_create_entry(title=data[CONF_HOST], data=data)
 
     async def async_step_reconfigure(
@@ -240,7 +257,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         """Save the new details if the same device answered, then reload."""
         entry = self._get_reconfigure_entry()
         if mac:
-            await self.async_set_unique_id(mac)
+            await self.async_set_unique_id(mac, raise_on_progress=False)
             self._abort_if_unique_id_mismatch(reason="wrong_device")
         return self.async_update_reload_and_abort(
             entry, title=self._data[CONF_HOST], data_updates=self._data
