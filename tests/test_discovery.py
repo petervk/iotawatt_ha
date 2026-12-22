@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import socket
 from typing import Any
 from unittest.mock import patch
 
@@ -215,6 +216,118 @@ async def test_zeroconf_device_with_password_already_set_up_updates_host(
     assert entry.data["host"] == NEW_HOST
 
 
+LOGIN = {"username": "admin", "password": "secret"}
+
+
+def resolving(names: dict[str, str]):
+    """Make the network resolve these host names, and no others."""
+
+    def getaddrinfo(host, port, *args: Any, **kwargs: Any):
+        if host not in names:
+            raise socket.gaierror("unknown name")
+        return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (names[host], 0))]
+
+    return patch("socket.getaddrinfo", getaddrinfo)
+
+
+@pytest.mark.parametrize(
+    "configured",
+    [HOST, f"{HOST}:80", "iotawatt.local", "IotaWatt.local.", "iotawatt.lan"],
+)
+@pytest.mark.parametrize(
+    ("source", "info"), [(SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)]
+)
+async def test_configured_device_with_password_is_not_offered_again(
+    hass: HomeAssistant, source, info, configured
+):
+    """Seeing a configured device that wants a login shows no card."""
+    DEVICES[HOST] = (MAC, "secret")
+    MockConfigEntry(
+        domain=DOMAIN, data={"host": configured, **LOGIN}, unique_id=MAC
+    ).add_to_hass(hass)
+
+    with resolving({"iotawatt.lan": HOST}):
+        result = await _discover(hass, source, info)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+@pytest.mark.parametrize("configured", ["192.0.2.99", "gone.lan"])
+async def test_other_device_with_password_is_still_offered(
+    hass: HomeAssistant, configured
+):
+    """An entry at another address does not hide a found device."""
+    DEVICES[HOST] = (MAC, "secret")
+    MockConfigEntry(
+        domain=DOMAIN, data={"host": configured}, unique_id="112233445566"
+    ).add_to_hass(hass)
+
+    with resolving({}):
+        result = await _discover(hass, SOURCE_ZEROCONF, zeroconf)
+
+    assert result["step_id"] == "discovery_confirm"
+
+
+async def test_new_device_at_a_configured_address_is_offered_by_dhcp(
+    hass: HomeAssistant,
+):
+    """DHCP carries the MAC, so a different device on a reused address shows."""
+    DEVICES[HOST] = (MAC, "secret")
+    MockConfigEntry(
+        domain=DOMAIN, data={"host": HOST}, unique_id="112233445566"
+    ).add_to_hass(hass)
+
+    result = await _discover(hass, SOURCE_DHCP, dhcp)
+
+    assert result["step_id"] == "discovery_confirm"
+
+
+@pytest.mark.parametrize("first", [(SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)])
+async def test_repeated_announcements_with_password_give_one_card(
+    hass: HomeAssistant, first
+):
+    """Every further mDNS announcement is refused while a card is waiting."""
+    DEVICES[HOST] = (MAC, "secret")
+    await _discover(hass, *first)
+
+    for _ in range(2):
+        result = await _discover(hass, SOURCE_ZEROCONF, zeroconf)
+        assert result["type"] is FlowResultType.ABORT
+        assert result["reason"] == "already_in_progress"
+
+    assert len(hass.config_entries.flow.async_progress_by_handler(DOMAIN)) == 1
+
+
+async def test_card_is_closed_when_the_device_is_added_by_name(hass: HomeAssistant):
+    """Typing a name closes the mDNS card waiting at that name's address."""
+    DEVICES[HOST] = (MAC, "secret")
+    DEVICES["iotawatt.lan"] = (MAC, "secret")
+    await _discover(hass, SOURCE_ZEROCONF, zeroconf)
+
+    with resolving({"iotawatt.lan": HOST}):
+        result = await _log_in(hass, await _add_by_hand(hass, "iotawatt.lan"))
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
+
+
+@pytest.mark.parametrize(
+    ("source", "info"), [(SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)]
+)
+async def test_device_answering_with_an_unexpected_error_is_not_offered(
+    hass: HomeAssistant, source, info
+):
+    """An answer the library cannot handle shows no card."""
+    DEVICES[HOST] = (MAC, None)
+
+    with patch.object(FakeApi, "connect", side_effect=ValueError("garbled")):
+        result = await _discover(hass, source, info)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unknown"
+
+
 async def test_device_that_goes_away_before_the_click_is_not_added(
     hass: HomeAssistant,
 ):
@@ -274,24 +387,17 @@ async def test_offered_device_can_be_added_by_hand(
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
 
 
-@pytest.mark.parametrize(
-    ("finished", "other"),
-    [
-        ((SOURCE_ZEROCONF, zeroconf), (SOURCE_DHCP, dhcp)),
-        ((SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)),
-    ],
-)
-async def test_either_of_two_cards_can_be_finished(
-    hass: HomeAssistant, finished, other
-):
-    """With a card from DHCP and one from mDNS, finishing one removes both."""
+@pytest.mark.parametrize("finished", [0, 1])
+async def test_either_of_two_cards_can_be_finished(hass: HomeAssistant, finished):
+    """With a card from mDNS then one from DHCP, finishing one removes both."""
     DEVICES[HOST] = (MAC, "secret")
-    first = await _discover(hass, *other)
-    second = await _discover(hass, *finished)
+    first = await _discover(hass, SOURCE_ZEROCONF, zeroconf)
+    second = await _discover(hass, SOURCE_DHCP, dhcp)
     assert first["type"] is FlowResultType.FORM
     assert second["type"] is FlowResultType.FORM
 
-    result = await hass.config_entries.flow.async_configure(second["flow_id"], {})
+    chosen = (first, second)[finished]["flow_id"]
+    result = await hass.config_entries.flow.async_configure(chosen, {})
     result = await _log_in(hass, result)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
