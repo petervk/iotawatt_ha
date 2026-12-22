@@ -57,6 +57,20 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **What changes for you.** After you remove or rename a channel or output on the IoTaWatt, an enabled old entity stays for about 5 minutes as unavailable before it disappears. Before, it disappeared at the next update.
 
+## A changed unit is picked up without a restart
+
+**The problem (also in core).** If an output or input was changed on the IoTaWatt to another unit (say Watts to VA), its sensor kept showing the old unit and device class with the new numbers, until Home Assistant restarted. Wrong data went into statistics without any sign (issue #195).
+
+**What happens now.** When the unit changes, the sensor is loaded again with the right unit, device class and state class (`unit_change.py`). The change is seen when the channel list is next read, up to 10 minutes later.
+
+- An **output** keeps its entity, name and history. Home Assistant may show its "units changed" notice for the statistics, which is right here.
+- An **input's** unique ID includes the unit, as in core, so it gets a new entity. The old one stays, unavailable.
+- The **energy sensor** of something no longer in Watts becomes unavailable. It is not deleted, and returns if the unit goes back to Watts.
+
+**Limits.** Like any sensor, a new entity for a unit that is off by default (such as Volts or VA) starts disabled. An entity you already have stays enabled or disabled as it was. Delete leftovers by hand under **Settings → Devices & services → Entities**.
+
+**How it is tested.** `tests/test_unit_change.py`, against the fake IoTaWatt: an output changed to VA keeps its registry entry and never shows the new number with the old unit; its energy sensor is unavailable (also after more polls than a missing sensor is held) and returns; an input changed from Volts to Watts and from Watts to Volts.
+
 ## One retry before sensors go unavailable
 
 **The problem (also in core).** The integration asks the IoTaWatt for new readings every 30 seconds. If one request fails (a dropped Wi-Fi packet, a timeout, a garbled answer), the whole update fails and **every** IoTaWatt sensor shows unavailable until the next update 30 seconds later. Helpers built on the sensors (sums, roll-ups, costs) see that gap. On a real install with a weak Wi-Fi signal this happened several times a week, each time for about 31 seconds.

@@ -57,6 +57,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
 - `missing.py` — keeps sensors that briefly vanish from the device's answer (stopgap for core).
 - `gentle.py` — gentler polling and refusing garbled answers (stopgap for the library).
+- `unit_change.py` — replaces a sensor whose unit was changed on the device (stopgap for core).
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
 - `config_flow.py` — setup, discovery (DHCP and mDNS), Reconfigure, and asking for a new password (reauth).
