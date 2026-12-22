@@ -23,7 +23,6 @@ from homeassistant.const import (
     UnitOfEnergy,
     UnitOfFrequency,
     UnitOfPower,
-    UnitOfReactiveEnergy,
     UnitOfReactivePower,
 )
 from homeassistant.core import HomeAssistant, callback
@@ -32,6 +31,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 from homeassistant.util import dt as dt_util
 
+from .const import VOLT_AMPERE_REACTIVE_HOURS
 from .coordinator import IotawattConfigEntry, IotawattUpdater
 from .diagnostic_entities import async_add_status_entities
 from .entity import IotawattEntity
@@ -106,9 +106,8 @@ ENTITY_DESCRIPTION_KEY_MAP: dict[str, IotaWattSensorEntityDescription] = {
     ),
     "VARh": IotaWattSensorEntityDescription(
         key="VARh",
-        native_unit_of_measurement=UnitOfReactiveEnergy.VOLT_AMPERE_REACTIVE_HOUR,
+        native_unit_of_measurement=VOLT_AMPERE_REACTIVE_HOURS,
         state_class=SensorStateClass.MEASUREMENT,
-        device_class=SensorDeviceClass.REACTIVE_ENERGY,
         translation_key="reactive_energy",
         entity_registry_enabled_default=False,
     ),
