@@ -95,6 +95,7 @@ class FakeIotawatt:
     series: list[Series] = field(default_factory=_default_series)
     users: dict[str, str] = field(default_factory=dict)  # name -> password
     admins: dict[str, str] = field(default_factory=dict)  # admin passwords
+    mac: str = MAC
     device_name: str = "IotaWatt"
     requests: list[str] = field(default_factory=list)  # kind of every request
     paths: list[str] = field(default_factory=list)  # path and query of each
@@ -398,7 +399,7 @@ class FakeIotawatt:
                 "IP": "192.0.2.10",
                 "channel": 6,
                 "RSSI": -60,
-                "mac": MAC,
+                "mac": self.mac,
             }
         if "passwords" in params:
             root["passwords"] = {

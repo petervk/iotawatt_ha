@@ -23,6 +23,7 @@ from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from .const import CONNECTION_ERRORS, DOMAIN
+from .unique_id import is_other_device
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,6 +65,25 @@ def _host_name(host: str) -> str:
     return name.rstrip(".").lower()
 
 
+def _clean_host(typed: str) -> tuple[str, str | None]:
+    """Return a typed or pasted address as a bare host, or what is wrong with it.
+
+    Fork change (docs/fixes.md): the library puts the host after ``http://``, so
+    a copied web address would only give "failed to connect".
+    """
+    host = typed.strip()
+    scheme, separator, rest = host.partition("://")
+    if separator:
+        if scheme.lower() == "https":
+            return host, "https_not_supported"
+        if scheme.lower() == "http":
+            host = rest
+    host = host.rstrip("/")
+    if not host or any(char in "/?#@" or char.isspace() for char in host):
+        return host, "invalid_host"
+    return host, None
+
+
 async def validate_input(hass: HomeAssistant, data: dict[str, str]) -> dict[str, str]:
     """Validate the user input allows us to connect."""
     errors, _ = await read_device(hass, data)
@@ -97,6 +117,13 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         if not user_input:
             return self.async_show_form(step_id="user", data_schema=schema)
+
+        host, problem = _clean_host(user_input[CONF_HOST])
+        if problem:
+            return self.async_show_form(
+                step_id="user", data_schema=schema, errors={CONF_HOST: problem}
+            )
+        user_input = {CONF_HOST: host}
 
         errors, mac = await read_device(self.hass, user_input)
         if not errors:
@@ -163,7 +190,12 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason=errors["base"])
         else:
             await self._async_use_device_id(mac or read_mac, raise_on_progress=True)
-        self.context["title_placeholders"] = {"host": host}
+        # Fork change: "name" titles the card (flow_title). Home Assistant gives
+        # its own cards, such as the password request, only a "name".
+        self.context["title_placeholders"] = {
+            "host": host,
+            "name": f"IoTaWatt ({host})",
+        }
         return await self.async_step_discovery_confirm()
 
     async def _async_is_configured_at(self, found: set[str], mac: str | None) -> bool:
@@ -271,10 +303,16 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self._data = self._reconfigured_data(entry.data, user_input)
-            errors, mac = await read_device(self.hass, self._data)
-            if not errors:
-                return await self._async_finish_reconfigure(mac)
+            host, problem = _clean_host(user_input[CONF_HOST])
+            if problem:
+                errors = {CONF_HOST: problem}
+            else:
+                self._data = self._reconfigured_data(
+                    entry.data, {**user_input, CONF_HOST: host}
+                )
+                errors, mac = await read_device(self.hass, self._data)
+                if not errors:
+                    return await self._async_finish_reconfigure(mac)
 
         schema = probatio.Schema(
             {
@@ -331,10 +369,14 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
                     unique_id = mac
                 elif other.source != SOURCE_IGNORE:
                     return self.async_abort(reason="used_by_other_entry")
+        # Fork change: a name the user chose is kept (docs/fixes.md).
+        title = entry.title
+        if title == entry.data[CONF_HOST]:
+            title = self._data[CONF_HOST]
         return self.async_update_reload_and_abort(
             entry,
             unique_id=unique_id,
-            title=self._data[CONF_HOST],
+            title=title,
             data=self._data,
         )
 
@@ -370,7 +412,11 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             data = {**entry.data, **user_input}
-            if not (errors := await validate_input(self.hass, data)):
+            errors, mac = await read_device(self.hass, data)
+            if not errors:
+                # Fork change: the new login must be for the same device.
+                if is_other_device(entry.unique_id, mac):
+                    return self.async_abort(reason="wrong_device")
                 return self.async_update_reload_and_abort(
                     entry, data_updates=user_input
                 )

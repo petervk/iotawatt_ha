@@ -730,6 +730,7 @@ def test_every_exception_text_is_in_the_english_file() -> None:
         "restart_unsupported",
         "status_failed",
         "update_unreachable",
+        "wrong_device",
     ]
     assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
     assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]
@@ -903,3 +904,47 @@ async def test_garbage_time_after_startup_shows_unknown(
     await hass.async_block_till_done()
 
     assert hass.states.get(restart).state == "unknown"
+
+
+async def _next_read(hass: HomeAssistant, freezer) -> None:
+    freezer.tick(STATUS_INTERVAL)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _device(hass: HomeAssistant, entry: MockConfigEntry) -> dr.DeviceEntry:
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return device
+
+
+@pytest.mark.parametrize("unknown", [None, "", 9])
+async def test_firmware_version_follows_the_status(
+    hass: HomeAssistant, freezer, unknown: Any
+) -> None:
+    """A firmware update shows on the device page; an unknown one changes nothing."""
+    connection = _Connection()
+    entry = await _setup(hass, connection)
+    assert _device(hass, entry).sw_version == "02_08_03"
+
+    newer = {**GOOD, "stats": {**GOOD["stats"], "version": "02_09_00"}}
+    connection.answer = _Response(newer)
+    await _next_read(hass, freezer)
+    assert _device(hass, entry).sw_version == "02_09_00"
+
+    stats = {**GOOD["stats"], "version": unknown}
+    connection.answer = _Response({**GOOD, "stats": stats})
+    await _next_read(hass, freezer)
+    assert _device(hass, entry).sw_version == "02_09_00"
+
+
+async def test_device_page_links_to_the_iotawatt(hass: HomeAssistant) -> None:
+    """The Visit link is the stored address, and follows it after a reload."""
+    connection = _Connection()
+    entry = await _setup(hass, connection)
+    assert _device(hass, entry).configuration_url == "http://iota.test"
+
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        hass.config_entries.async_update_entry(entry, data={"host": "192.0.2.7"})
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert _device(hass, entry).configuration_url == "http://192.0.2.7"
