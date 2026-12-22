@@ -99,6 +99,11 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         # Fork addition: energy sensors left over from a unit change.
         self.stale_energy: set[str] = set()
 
+    @property
+    def failed_polls(self) -> int:
+        """Return how many polls in a row have failed, for diagnostics."""
+        return self._failures
+
     def update_last_run(self, last_run: datetime) -> None:
         """Notify coordinator of a sensor last update time."""
         # We want to fetch the data from the iotawatt since HA was last shutdown.

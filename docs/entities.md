@@ -2,7 +2,7 @@
 
 This page lists every entity the integration creates, what it shows, and what is on or off by default. It follows the headings Home Assistant asks of integration documentation (see [Documentation standard](#documentation-standard)), so nothing needs to be found out by installing it.
 
-Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies by the device's MAC address. The device page shows the firmware version once the status read (below) has worked.
+Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies by the device's MAC address. The device page shows the firmware version once the status read (below) has worked, and updates it when the IoTaWatt updates its firmware. Its **Visit** link opens the IoTaWatt's own web page at the address set in the integration.
 
 - [Supported devices](#supported-devices)
 - [Setting up](#setting-up)
@@ -201,7 +201,7 @@ The same idea works for **Free memory** (a steady fall before restarts), **Wi-Fi
 - **An output or input is missing.** Only sensors the IoTaWatt lists are created. Check that it is set up on the device, and that the sensor for its unit is not disabled.
 - **A sensor shows unknown.** Look for "Ignoring impossible" in the log. If the value was real, please [report it](https://github.com/petervk/iotawatt_ha/issues/new/choose).
 - **Restart button says it needs the admin password.** Open **Settings → Devices & services → IoTaWatt**, choose **Reconfigure** in the three-dot menu, and enter the *admin* username and password.
-- **Report a problem** with the **Download diagnostics** file from the device page (host, username, password and MAC address are removed).
+- **Report a problem** with the **Download diagnostics** file from the device page. It includes the firmware version, last restart, free memory, Wi-Fi signal, datalog delay, the number of failed polls in a row and the kind of the last error. Host, username, password, network name and MAC address are left out; sensor names are included.
 
 ## Removing the integration
 
