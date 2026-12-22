@@ -19,7 +19,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 
 ## Build and test
 
-- Python 3.14. `pip install -r requirements_test.txt`, then `python -m pytest -q`. Coverage: `python -m pytest -q --cov` (CI fails below 95%, see `.coveragerc`). Lint: `ruff check .` and `ruff format --check .` (settings in `ruff.toml`, close to core's).
+- Python 3.14. `python tools/install_test_requirements.py` (it installs `requirements_test.txt` within the version limits of that Home Assistant release; add a version such as `2027.1.0b1` to test another one), then `python -m pytest -q`. Coverage: `python -m pytest -q --cov` (CI fails below 95%, see `.coveragerc`). Lint: `ruff check .` and `ruff format --check .` (settings in `ruff.toml`, close to core's).
 - CI (`.github/workflows/ci.yml`) runs on every PR: `tests` (newest Home Assistant), `tests (oldest supported Home Assistant)`, `hassfest`, `hacs`, `lint` and `mypy` (strict typing, `mypy.ini`; run `pip install mypy==2.4.1 && mypy` locally). Keep them green.
 - Scheduled workflows never change code; they open issues. `core-watch.yml` (weekly) compares the fork with each new stable core release against `.github/core-baseline.txt` and opens "Home Assistant X: review this fork". `beta-watch.yml` (Thursdays) runs the tests against the newest beta and opens "Home Assistant YYYY.M beta: check this fork before the release", including any lines for that month under "Pending upstream changes" below. After the fork is checked or updated for a new core version, update `.github/core-baseline.txt`.
 - `docker-ha.yml` (**Docker HA check**, not required) runs the real Home Assistant image against the fake IoTaWatt (`tools/docker_ha_check.py`). Run it by hand before every release and with a beta image tag for a beta; it also runs on PRs that change `manifest.json`. Details in `docs/RELEASING.md`.
@@ -57,9 +57,10 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
 - `missing.py` — keeps sensors that briefly vanish from the device's answer (stopgap for core).
 - `gentle.py` — gentler polling and refusing garbled answers (stopgap for the library).
+- `unit_change.py` — replaces a sensor whose unit was changed on the device (stopgap for core).
 - `limits.py` — the sanity limits for readings (guesses, documented in `docs/fixes.md`).
 - `compat.py` — detects an outdated `iotawattpy` left by older forks.
-- `config_flow.py` — setup, and asking for a new password (reauth).
+- `config_flow.py` — setup, discovery (DHCP and mDNS), Reconfigure, and asking for a new password (reauth).
 - `retired.py` — deletes diagnostic entities folded away after 2.9.x from the entity registry (delete it once nobody upgrades from 2.9.x).
 - `button.py` — the restart button (off by default; the only `/command` action offered).
 - `diagnostics.py` — the diagnostics download, without MAC addresses.

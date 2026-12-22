@@ -21,6 +21,7 @@ from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS, DOMAIN
 from .gentle import build_api
 from .missing import MissingSensorTracker
+from .unit_change import stale_energy_keys
 
 try:
     from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
@@ -94,6 +95,8 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         self._last_run: datetime | None = None
         self._failures = 0
         self.missing = MissingSensorTracker()
+        # Fork addition: energy sensors left over from a unit change.
+        self.stale_energy: set[str] = set()
 
     def update_last_run(self, last_run: datetime) -> None:
         """Notify coordinator of a sensor last update time."""
@@ -149,7 +152,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             if not is_authenticated:
                 # Fork change: ask the user for the new password (see
                 # docs/fixes.md). Core raises UpdateFailed and keeps failing.
-                raise ConfigEntryAuthFailed("Authentication error")
+                raise auth_error()
 
             # Fork change: connect() just read the MAC address, so tell the
             # library not to read it again at the first update (see
@@ -174,21 +177,39 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                     raise unreachable_error() from conn_err
                 if not is_authenticated:
                     self.api = None
-                    raise ConfigEntryAuthFailed("Authentication error") from err
+                    raise auth_error() from err
             try:
                 await self.api.update(lastUpdate=self._last_run)
             except CONNECTION_ERRORS as retry_err:
                 self._expire_lists()
                 if _is_unauthorized(retry_err):
                     self.api = None
-                    raise ConfigEntryAuthFailed("Authentication error") from retry_err
+                    raise auth_error() from retry_err
                 raise unreachable_error() from retry_err
         self._last_run = None
         data = filter_sensors(self.api.getSensors())
         # Fork change: see missing.py. Returns a copy that still contains
         # sensors the device left out of this answer, for a limited time.
         previous = self.data["sensors"] if self.data else {}
-        return {**data, "sensors": self.missing.merge(previous, data["sensors"])}
+        # Fork change: see unit_change.py. Left out of both, so that
+        # missing.py does not hold them as if the device had dropped them.
+        self.stale_energy = stale_energy_keys(data["sensors"])
+        live, previous = (
+            {k: v for k, v in sensors.items() if k not in self.stale_energy}
+            for sensors in (data["sensors"], previous)
+        )
+        return {**data, "sensors": self.missing.merge(previous, live)}
+
+
+def auth_error() -> ConfigEntryAuthFailed:
+    """Return the error for a rejected username or password.
+
+    Fork change (see docs/fixes.md): shown on the integration page, so it is
+    translated.
+    """
+    return ConfigEntryAuthFailed(
+        translation_domain=DOMAIN, translation_key="auth_failed"
+    )
 
 
 def unreachable_error() -> UpdateFailedUnreachable:
