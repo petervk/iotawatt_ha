@@ -76,9 +76,10 @@ async def test_one_garbled_answer_is_retried(
 
     assert entry.runtime_data.last_update_success
     assert _heat_pump(hass, entry) == "900"
-    # The first try read the lists, and the second try read them again.
-    assert fake_iotawatt.count("series") == reads[1] + 2
+    # The second try read the lists again. (A bad input list stops the first
+    # try before it asks for the series.)
     assert fake_iotawatt.count("io") == reads[0] + 2
+    assert fake_iotawatt.count("series") == reads[1] + (1 if kind == "io" else 2)
 
 
 @pytest.mark.parametrize(("fault", "kind"), CASES)
