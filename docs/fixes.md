@@ -34,7 +34,7 @@ Home Assistant fixed this in its own integration in **2026.12.0**, and this fork
 
 The limits are each doubled on their own, so they are **not** consistent with each other as a product: 1,200 V x 10,000 A is much more than 10.4 MW. That does not matter in practice, because the garbage seen so far (around 1e17) is billions of times above every limit.
 
-NaN and infinite values are rejected too. Sensors with no limit (any unit this integration does not know) are left alone.
+NaN and infinite values are rejected too, and so is anything that is not a number (true, false or a text). Sensors with no limit (any unit this integration does not know) are left alone.
 
 **The reset time is checked too (energy sensors only).** Each energy reading comes with the time its daily count started (`last_reset`). If that time changed to something wrong, Home Assistant's statistics would see a counter reset and add the sensor's whole reading, even if the reading itself looked normal. So a reset time that cannot be read, is more than 48 hours in the past or is more than 15 hours in the future is rejected the same way: the sensor reports unknown for that update, and the last good reset time is kept. The window is wide because the IoTaWatt reports its own local time and its time zone is not known to the integration. **These two numbers are guesses as well**, and a wrong reset time inside the window (for example yesterday's midnight in place of today's) is not caught. Whether an unstable IoTaWatt ever sends a wrong reset time is not known; this is a precaution.
 
@@ -186,11 +186,12 @@ The library also trusts the shape of every answer. One of those projects found t
 - The two lists are read **every 10 minutes** instead of every 30 seconds. They are read sooner after a failed update, and at the next update after a list changed, so a one-off incomplete list is checked again straight away instead of being kept for 10 minutes. Changed means a different channel, name or unit: the status answer also carries live readings, which differ on almost every read. From 2.5.0 to 2.11.1 those counted too, so on a real IoTaWatt both lists were read on every update after the first 10 minutes (issue #239). After you rename or add a channel or output on the IoTaWatt, it appears in Home Assistant within about 10 minutes.
 - Requests are spaced **at least 0.2 seconds apart**.
 - The two lists must have the expected shape, with a series for every input. A list that does not, or an answer with bytes that are not text, counts as a garbled answer too: it is retried, and repeated ones count towards the longer wait, instead of failing with an unexpected error.
+- A Wi-Fi status of the wrong shape, or a name with a character that cannot go in a query address, is a garbled answer as well. While adding or reconfiguring the integration, such a Wi-Fi status shows as *failed to connect*.
 - Every row of a query answer must have exactly one value per series asked for. A garbled row, or an error message in place of rows, makes the update fail like a dropped connection, so the retry above tries again (with fresh lists).
 
 **What changes for you.** Two requests fewer per update most of the time, and an update takes up to about a second longer. If the loaded library is older or different and lacks the methods this relies on, the integration polls exactly as before.
 
-**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; readings that move between updates do not cause a re-read, while a changed name or unit still does (against the recorded device); an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds. `tests/test_garbled_answers.py`: bytes that are not text, `null` inputs and outputs, and fewer series than inputs are each retried once, and repeated ones slow the polling without logging a trace.
+**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; readings that move between updates do not cause a re-read, while a changed name or unit still does (against the recorded device); an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds. `tests/test_garbled_answers.py`: bytes that are not text, `null` inputs and outputs, and fewer series than inputs are each retried once, and repeated ones slow the polling without logging a trace. `tests/test_garbage_bugs.py`: a damaged Wi-Fi status and an unprintable name are not logged as unexpected errors.
 
 ## One request fewer at startup
 
@@ -247,7 +248,7 @@ The firmware version is shown as the device's software version and follows each 
 
 **Not tested on a real device yet.** The uploader, device and passwords parts were read from the firmware source, not from Peter's device (which has no uploader set up; it answers `[]`). Parts a firmware version does not send simply show *unknown* or are not created.
 
-**Impossible numbers.** An unstable IoTaWatt can send garbage here too. Every number below is checked, and one outside its limits (or NaN or infinite) shows as *unknown* until a good answer arrives. The entity is still created. **All of these limits are guesses**, set far beyond what a real device reports; they are in `limits.py`.
+**Impossible numbers.** An unstable IoTaWatt can send garbage here too. Every number below is checked, and one outside its limits (or NaN or infinite) shows as *unknown* until a good answer arrives, and so does a text longer than 255 characters, which Home Assistant cannot store. The entity is still created. **All of these limits are guesses**, set far beyond what a real device reports; they are in `limits.py`.
 
 | Status value | Kept when |
 | --- | --- |
