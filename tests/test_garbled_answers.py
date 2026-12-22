@@ -6,6 +6,7 @@ The real integration and library run against ``tests/fake_iotawatt``.
 from __future__ import annotations
 
 from datetime import timedelta
+import logging
 from unittest.mock import patch
 
 import pytest
@@ -101,7 +102,12 @@ async def test_repeated_garbled_answers_slow_the_polling(
     assert entry.runtime_data.update_interval == timedelta(seconds=60)
     assert _heat_pump(hass, entry) == "unavailable"
     assert "Unexpected error" not in caplog.text
-    assert "Traceback" not in caplog.text
+    # Home Assistant 2026.11 adds a trace to any failed update, at debug level.
+    assert not [
+        r
+        for r in caplog.records
+        if r.levelno > logging.DEBUG and (r.exc_info or "Traceback" in r.getMessage())
+    ]
 
     fake_iotawatt.clear_faults()
     await _refresh(hass, entry)
