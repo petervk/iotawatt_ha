@@ -82,6 +82,12 @@ def _snapshot(hass: HomeAssistant, entry: MockConfigEntry) -> dict:
             "model": d.model,
             "name": d.name,
             "sw_version": d.sw_version,
+            # The fake device's port changes on every run.
+            "configuration_url": d.configuration_url.replace(
+                entry.data[CONF_HOST], "HOST"
+            )
+            if d.configuration_url
+            else None,
         }
         for d in dr.async_entries_for_config_entry(devices, entry.entry_id)
     ]

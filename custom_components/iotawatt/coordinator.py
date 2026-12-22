@@ -21,6 +21,7 @@ from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS, DOMAIN
 from .gentle import build_api
 from .missing import MissingSensorTracker
+from .unique_id import is_other_device
 from .unit_change import stale_energy_keys
 
 try:
@@ -98,6 +99,11 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         # Fork addition: energy sensors left over from a unit change.
         self.stale_energy: set[str] = set()
 
+    @property
+    def failed_polls(self) -> int:
+        """Return how many polls in a row have failed, for diagnostics."""
+        return self._failures
+
     def update_last_run(self, last_run: datetime) -> None:
         """Notify coordinator of a sensor last update time."""
         # We want to fetch the data from the iotawatt since HA was last shutdown.
@@ -153,6 +159,15 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 # Fork change: ask the user for the new password (see
                 # docs/fixes.md). Core raises UpdateFailed and keeps failing.
                 raise auth_error()
+
+            # Fork change: another IoTaWatt may have taken over the address
+            # (see docs/fixes.md). Stop before reading anything from it.
+            if is_other_device(
+                self.config_entry.unique_id, getattr(api, "_macAddress", None)
+            ):
+                raise UpdateFailed(
+                    translation_domain=DOMAIN, translation_key="wrong_device"
+                )
 
             # Fork change: connect() just read the MAC address, so tell the
             # library not to read it again at the first update (see
