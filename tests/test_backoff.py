@@ -12,6 +12,8 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.iotawatt.const import DOMAIN
 from homeassistant.core import HomeAssistant
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 
 
@@ -72,6 +74,7 @@ async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> timedelta:
     return entry.runtime_data.update_interval
 
 
+@EXPECT_UNREACHABLE
 async def test_wait_grows_after_three_failures_and_stops_at_two_minutes(
     hass: HomeAssistant,
 ) -> None:
@@ -84,6 +87,7 @@ async def test_wait_grows_after_three_failures_and_stops_at_two_minutes(
     assert waits == [30, 30, 60, 120, 120, 120]
 
 
+@EXPECT_UNREACHABLE
 async def test_first_success_goes_back_to_thirty_seconds(hass: HomeAssistant) -> None:
     """One good poll ends the back-off straight away."""
     entry, device = await _setup(hass)
@@ -99,6 +103,7 @@ async def test_first_success_goes_back_to_thirty_seconds(hass: HomeAssistant) ->
     assert entry.runtime_data.last_update_success
 
 
+@EXPECT_UNREACHABLE
 async def test_short_dropouts_never_slow_polling(hass: HomeAssistant) -> None:
     """Failures separated by successes never reach three in a row."""
     entry, device = await _setup(hass)

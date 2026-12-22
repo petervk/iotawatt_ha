@@ -1,14 +1,18 @@
 """Tests for the diagnostics download."""
 
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import patch
 
+import httpx2
 from iotawattpy.sensor import Sensor
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
 from custom_components.iotawatt.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.core import HomeAssistant
+
+from .log_check import EXPECT_UNREACHABLE
 
 MAC = "AABBCCDDEEFF"
 
@@ -113,3 +117,64 @@ async def test_diagnostics_without_status_have_no_settings(
     result = await async_get_config_entry_diagnostics(hass, entry)
 
     assert result["device_settings"] is None
+
+
+@EXPECT_UNREACHABLE
+async def test_diagnostics_show_device_health_and_errors(
+    hass: HomeAssistant, freezer
+) -> None:
+    """Device health, failed polls and errors are in the file, addresses are not."""
+    from tests.test_device_status import GOOD, MAC as STATUS_MAC, NOW, _api, _Connection
+
+    connection = _Connection()
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "iota.test", "username": "admin", "password": "hunter22"},
+    )
+    entry.add_to_hass(hass)
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert result["device"] == {
+        "firmware": "02_08_03",
+        "last_restart": datetime.fromtimestamp(NOW - 1_805_282, UTC).isoformat(),
+        "free_memory_bytes": 23848,
+        "wifi_signal_dbm": GOOD["wifi"]["RSSI"],
+        "datalog_delay_seconds": 19,
+    }
+    assert result["status_read"] == {"last_update_success": True, "last_error": None}
+    assert result["coordinator"]["failed_polls_in_a_row"] == 0
+    assert result["coordinator"]["last_error"] is None
+
+    # An error text with the address and password in it, as a library may give.
+    connection.power_fails = True
+    connection.error = httpx2.ConnectError("http://admin:hunter22@iota.test/status")
+    coordinator = entry.runtime_data
+    with patch("custom_components.iotawatt.coordinator.RETRY_DELAY", 0):
+        for _ in range(2):
+            await coordinator.async_refresh()
+    await coordinator.device_status.async_refresh()
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert result["coordinator"]["failed_polls_in_a_row"] == 2
+    assert result["coordinator"]["last_error"] == {
+        "type": "UpdateFailedUnreachable",
+        "reason": "update_unreachable",
+        "cause": "ConnectTimeout",
+    }
+    assert result["status_read"] == {
+        "last_update_success": False,
+        "last_error": {
+            "type": "UpdateFailedUnreachable",
+            "reason": "update_unreachable",
+        },
+    }
+    # The last good readings stay in the file.
+    assert result["device"]["firmware"] == "02_08_03"
+    text = repr(result)
+    for private in ("iota.test", "hunter22", "admin:", "192.0.2.5", "ssid", STATUS_MAC):
+        assert private not in text

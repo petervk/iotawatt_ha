@@ -24,6 +24,7 @@ removed, are planned as a follow-up (issue #107).
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import hashlib
@@ -55,6 +56,8 @@ class Fault:
     INCOMPLETE = "incomplete"  # a valid answer with the lists cut short
     SERVER_ERROR = "server_error"  # HTTP 500
     UNAUTHORIZED = "unauthorized"  # HTTP 401 whatever the password
+    BAD_BYTES = "bad_bytes"  # a query answer with bytes that are not text
+    NULL_LISTS = "null_lists"  # "inputs" and "outputs" are null
 
 
 @dataclass
@@ -92,11 +95,14 @@ class FakeIotawatt:
     series: list[Series] = field(default_factory=_default_series)
     users: dict[str, str] = field(default_factory=dict)  # name -> password
     admins: dict[str, str] = field(default_factory=dict)  # admin passwords
+    mac: str = MAC
     device_name: str = "IotaWatt"
     requests: list[str] = field(default_factory=list)  # kind of every request
     paths: list[str] = field(default_factory=list)  # path and query of each
     restarts: int = 0
     recorded_status: dict[str, Any] | None = None  # a recorded wide /status answer
+    # Changes the body of a good answer before it is sent: (kind, body) -> body.
+    mangle: Callable[[str, bytes], bytes] | None = None
     _faults: list[_Injected] = field(default_factory=list)
     _runner: web.AppRunner | None = None
     _port: int = 0
@@ -206,6 +212,20 @@ class FakeIotawatt:
         return None
 
     async def _handle(self, request: web.Request) -> web.StreamResponse:
+        response = await self._answer(request)
+        if (
+            self.mangle is not None
+            and isinstance(response, web.Response)
+            and response.status == 200
+            and response.content_type == "application/json"
+        ):
+            parts = urlsplit(str(request.rel_url))
+            params = parse_qs(parts.query, keep_blank_values=True)
+            assert isinstance(response.body, bytes)
+            response.body = self.mangle(self.kind_of(parts.path, params), response.body)
+        return response
+
+    async def _answer(self, request: web.Request) -> web.StreamResponse:
         parts = urlsplit(str(request.rel_url))
         params = parse_qs(parts.query, keep_blank_values=True)
         kind = self.kind_of(parts.path, params)
@@ -224,6 +244,8 @@ class FakeIotawatt:
 
         if parts.path == "/status":
             body = self._status(params, incomplete=fault == Fault.INCOMPLETE)
+            if fault == Fault.NULL_LISTS:
+                body = {"inputs": None, "outputs": None}
             return await self._send_json(request, body, fault)
         if parts.path == "/query":
             return await self._query(request, params, fault)
@@ -377,7 +399,7 @@ class FakeIotawatt:
                 "IP": "192.0.2.10",
                 "channel": 6,
                 "RSSI": -60,
-                "mac": MAC,
+                "mac": self.mac,
             }
         if "passwords" in params:
             root["passwords"] = {
@@ -410,6 +432,10 @@ class FakeIotawatt:
         if params.get("show") == ["series"]:
             body = self._series_list(incomplete=fault == Fault.INCOMPLETE)
             return await self._send_json(request, body, fault)
+        if fault == Fault.BAD_BYTES:
+            return web.Response(
+                body=b'[["\xff\xfe",1,2,3]]', content_type="application/json"
+            )
         select = params.get("select", [""])[0]
         if not (select.startswith("[") and select.endswith("]")):
             return self._query_error("select not an array []")

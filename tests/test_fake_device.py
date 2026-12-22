@@ -9,6 +9,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import httpx2
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt import coordinator, gentle
@@ -19,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .fake_iotawatt import Fault
+from .log_check import EXPECT_UNREACHABLE
 
 
 async def _setup(hass: HomeAssistant, host: str, **data: str) -> MockConfigEntry:
@@ -62,7 +64,7 @@ async def test_setup_reads_the_fake_device(hass: HomeAssistant, fake_iotawatt) -
     assert states["solar"] == "-400"
     assert states["total"] == "450"
     assert states["heat_pump.wh"] == "7"
-    assert fake_iotawatt.paths[2:4] == [
+    assert fake_iotawatt.paths[1:3] == [
         "/status?inputs=yes&outputs=yes",
         "/query?show=series",
     ]
@@ -84,6 +86,15 @@ async def test_a_new_reading_arrives_on_the_next_poll(
     assert _states(hass, entry)["heat_pump"] == "1200"
 
 
+async def test_setup_asks_for_the_mac_address_once(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """Setup reads /status?wifi=yes once, not again at the first update."""
+    await _setup(hass, fake_iotawatt.host)
+
+    assert fake_iotawatt.paths.count("/status?wifi=yes") == 1
+
+
 async def test_passwords_use_digest_authentication(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -96,6 +107,7 @@ async def test_passwords_use_digest_authentication(
     assert _states(hass, entry)["heat_pump"] == "850"
 
 
+@pytest.mark.expect_log("for iotawatt integration could not authenticate")
 async def test_a_wrong_password_asks_for_a_new_one(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -147,6 +159,7 @@ async def test_one_short_row_is_retried(hass: HomeAssistant, fake_iotawatt) -> N
     assert _states(hass, entry)["heat_pump"] == "900"
 
 
+@EXPECT_UNREACHABLE
 async def test_short_rows_make_sensors_unavailable_until_they_stop(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -166,6 +179,7 @@ async def test_short_rows_make_sensors_unavailable_until_they_stop(
     assert _states(hass, entry)["heat_pump"] == "900"
 
 
+@EXPECT_UNREACHABLE
 async def test_a_long_row_is_refused(hass: HomeAssistant, fake_iotawatt) -> None:
     """A row with an extra value is refused too."""
     entry = await _setup(hass, fake_iotawatt.host)
@@ -176,6 +190,9 @@ async def test_a_long_row_is_refused(hass: HomeAssistant, fake_iotawatt) -> None
     assert not entry.runtime_data.last_update_success
 
 
+@pytest.mark.expect_log(
+    r"Ignoring impossible (Watts|WattHours) reading -\S+ from IoTaWatt sensor (heat_pump|solar|total)"
+)
 async def test_the_negative_glitch_is_not_shown(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -215,6 +232,7 @@ async def test_a_cut_off_status_answer_is_retried(
     assert entry.runtime_data.last_update_success
 
 
+@EXPECT_UNREACHABLE
 async def test_a_server_error_fails_the_update_and_recovers(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -230,6 +248,7 @@ async def test_a_server_error_fails_the_update_and_recovers(
     assert _states(hass, entry)["heat_pump"] == "850"
 
 
+@EXPECT_UNREACHABLE
 async def test_a_device_that_does_not_answer_times_out(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -258,6 +277,8 @@ async def test_an_incomplete_answer_keeps_the_entities(
     entry.runtime_data.api.expire_lists()
     await _refresh(hass, entry)
     fake_iotawatt.clear_faults()
+    # Entities that returned are created again once two updates agree.
+    await _refresh(hass, entry)
     await _refresh(hass, entry)
 
     after = {
@@ -267,6 +288,9 @@ async def test_an_incomplete_answer_keeps_the_entities(
     assert _states(hass, entry)["solar"] == "-400"
 
 
+@pytest.mark.expect_log(
+    r"IoTaWatt sensor \S+ \(solar(\.wh)?\) (is|was) missing from the device"
+)
 async def test_a_series_that_vanished_is_rejected_by_the_device(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:

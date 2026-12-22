@@ -4,9 +4,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        This is a fork maintained for one home setup, with no support from Home Assistant or the IoTaWatt project. Please do not report problems with this fork to them.
+        This fork is separate from Home Assistant core and the IoTaWatt project. Please do not report problems with this fork to them.
 
-        The line `pip list | grep -i iotawatt` below is the single most useful thing you can include. Installs that began with the original `kuralabs/iotawatt_ha` can have an old `iotawattpy` package that shadows the library this fork needs.
+        The diagnostics file is the most useful thing you can include. To get it, open **Settings → Devices & services → IoTaWatt**, open the three-dot menu and choose **Download diagnostics**.
   - type: checkboxes
     id: checklist
     attributes:
@@ -20,7 +20,7 @@ body:
     id: ha_version
     attributes:
       label: Home Assistant version
-      placeholder: "2026.11.0"
+      placeholder: "2026.12.0"
     validations:
       required: true
   - type: input
@@ -28,7 +28,7 @@ body:
     attributes:
       label: Fork version
       description: Shown in HACS, or `version` in `custom_components/iotawatt/manifest.json`.
-      placeholder: "2.1.2"
+      placeholder: "2.11.1"
     validations:
       required: true
   - type: dropdown
@@ -43,13 +43,16 @@ body:
     validations:
       required: true
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: Drag the downloaded file into this box. It leaves out the address, username, password, network name and MAC address, but it does include the names of your sensors.
+  - type: textarea
     id: pip_list
     attributes:
-      label: Output of `pip list | grep -i iotawatt`
-      description: Run it in the Home Assistant container, for example `docker exec homeassistant pip list | grep -i iotawatt`.
+      label: Only if you can't download diagnostics - installed IoTaWatt libraries
+      description: If setup fails, the output of `pip list | grep -i iotawatt` from the Home Assistant container helps, for example `docker exec homeassistant pip list | grep -i iotawatt`. Skip it if you can't run this.
       render: text
-    validations:
-      required: true
   - type: textarea
     id: what_happened
     attributes:

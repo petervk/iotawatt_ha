@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx2
 from iotawattpy.sensor import Sensor
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.iotawatt.const import DOMAIN
 from custom_components.iotawatt.device_status import (
@@ -21,6 +21,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
+
+from .log_check import EXPECT_UNREACHABLE
 
 MAC = "AABBCCDDEEFF"
 NOW = 1_796_837_959
@@ -179,6 +181,7 @@ async def test_sensors_report_device_status(hass: HomeAssistant) -> None:
     assert power.device_id == device.id
 
 
+@EXPECT_UNREACHABLE
 async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -> None:
     """One small request per interval, and none while the power poll fails."""
     connection = _Connection()
@@ -186,8 +189,6 @@ async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -
     assert len(connection.urls) == 1
 
     freezer.tick(STATUS_INTERVAL)
-    from pytest_homeassistant.common import async_fire_time_changed
-
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
     assert len(connection.urls) == 2
@@ -201,6 +202,19 @@ async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -
     assert len(connection.urls) == 2
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
+async def test_failed_status_read_is_translated(hass: HomeAssistant) -> None:
+    """A failed status read gives a translated error that keeps the cause."""
+    connection = _Connection()
+    connection.error = httpx2.ConnectTimeout("timed out")
+    entry = await _setup(hass, connection)
+
+    error = entry.runtime_data.device_status.last_exception
+    assert error.translation_key == "status_failed"
+    assert str(error) == "Status request failed: ConnectTimeout('timed out')"
+
+
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_failed_status_does_not_stop_setup(hass: HomeAssistant) -> None:
     """If the status read fails, power sensors still load; no status entities."""
     connection = _Connection()
@@ -278,12 +292,11 @@ async def test_wifi_details_are_reported(hass: HomeAssistant) -> None:
     )
 
 
+@EXPECT_UNREACHABLE
 async def test_connection_sensor_follows_the_power_poll(
     hass: HomeAssistant, freezer
 ) -> None:
     """On while polls succeed; off (not unavailable) while the device is unreachable."""
-    from pytest_homeassistant.common import async_fire_time_changed
-
     connection = _Connection()
     await _setup(hass, connection)
     registry, entity_id = _state(hass, "binary_sensor", "connectivity")
@@ -305,6 +318,7 @@ async def test_connection_sensor_follows_the_power_poll(
     assert hass.states.get(entity_id).state == "on"
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_connection_sensor_exists_without_status(hass: HomeAssistant) -> None:
     """A failed status read still leaves the connection sensor."""
     connection = _Connection()
@@ -583,8 +597,6 @@ async def test_uploader_added_after_the_first_answer(
     hass: HomeAssistant, freezer
 ) -> None:
     """An uploader that shows up in a later answer gets its sensors then."""
-    from pytest_homeassistant.common import async_fire_time_changed
-
     connection = _Connection()
     await _setup(hass, connection)
     registry = er.async_get(hass)
@@ -716,16 +728,21 @@ async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
 
 
 def test_every_exception_text_is_in_the_english_file() -> None:
-    """The restart errors and the unreachable-device error each have a text, and the texts name their fields."""
+    """Every translated error has a text, and the texts name their fields."""
     assert sorted(_EXCEPTION_TEXTS) == [
+        "auth_failed",
+        "duplicate_entry",
         "restart_needs_admin",
         "restart_refused",
         "restart_unreachable",
         "restart_unsupported",
+        "status_failed",
         "update_unreachable",
+        "wrong_device",
     ]
     assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
     assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]
+    assert "{error}" in _EXCEPTION_TEXTS["status_failed"]
 
 
 def test_an_uploader_missing_from_the_answer_has_no_value() -> None:
@@ -750,3 +767,192 @@ def test_status_entities_are_skipped_without_a_status_reader() -> None:
     async_add_status_entities(entry, added.append, sensors=True)
 
     assert added == []
+
+
+# What an unstable device could send: far too big, far too small, not finite.
+GARBAGE_NUMBERS = [9.7e18, 1e17, -1e17, float("inf"), float("nan")]
+
+NUMERIC_FIELDS = (
+    "current_time",
+    "start_time",
+    "run_seconds",
+    "free_memory",
+    "frequency",
+    "rssi",
+    "datalog_delay",
+    "wifi_channel",
+    "wifi_connected",
+    "cycle_rate",
+    "channel_rate",
+    "timezone_offset",
+)
+
+
+def _filled(value: float) -> dict[str, Any]:
+    """Return a status answer with the same value in every numeric place."""
+    stats = ("starttime", "currenttime", "runseconds", "stack", "frequency")
+    return {
+        "stats": dict.fromkeys((*stats, "cyclerate", "chanrate"), value),
+        "wifi": dict.fromkeys(("connecttime", "channel", "RSSI"), value)
+        | {"mac": "AA:BB:CC:DD:EE:FF"},
+        "datalogs": [
+            {"id": "History"}
+            | dict.fromkeys(("firstkey", "lastkey", "size", "interval"), value)
+        ],
+        "uploaders": [{"id": "emoncms", "lastpost": value}],
+        "device": {"timediff": value},
+    }
+
+
+@pytest.mark.parametrize("value", GARBAGE_NUMBERS)
+def test_parse_rejects_impossible_numbers(value: float) -> None:
+    """Every numeric value has limits on both sides."""
+    status = parse_status(_filled(value))
+
+    assert {name: getattr(status, name) for name in NUMERIC_FIELDS} == dict.fromkeys(
+        NUMERIC_FIELDS
+    )
+    history = status.datalog("History")
+    assert (history.first, history.last, history.size, history.interval) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert status.uploaders[0].last_post is None
+
+
+# (part, key in the answer, DeviceStatus field, lowest and highest value kept,
+# the values just outside). The numbers are the guesses in docs/fixes.md.
+LIMITS = [
+    ("stats", "runseconds", "run_seconds", 0, 315_360_000, -1, 315_360_001),
+    ("stats", "stack", "free_memory", 0, 1_000_000, -1, 1_000_001),
+    ("stats", "frequency", "frequency", 0, 100, -0.1, 100.1),
+    ("stats", "cyclerate", "cycle_rate", 0, 100_000, -1, 100_001),
+    ("stats", "chanrate", "channel_rate", 0, 100_000, -1, 100_001),
+    ("wifi", "RSSI", "rssi", -150, -1, -151, 0),
+    ("wifi", "channel", "wifi_channel", 1, 200, 0, 201),
+]
+
+
+@pytest.mark.parametrize(
+    ("part", "key", "field", "low", "high", "under", "over"), LIMITS
+)
+def test_parse_status_limits(part, key, field, low, high, under, over) -> None:
+    """A value at a limit is kept; one just outside it is not."""
+    parsed = [
+        getattr(parse_status({part: {key: value}}), field)
+        for value in (low, high, under, over)
+    ]
+
+    assert parsed == [low, high, None, None]
+
+
+@pytest.mark.parametrize(("minutes", "hours"), [(-840, -14), (840, 14)])
+def test_parse_time_zone_limits(minutes: int, hours: int) -> None:
+    """Time zones end 14 hours from UTC."""
+    over = minutes + (1 if minutes > 0 else -1)
+
+    assert parse_status({"device": {"timediff": minutes}}).timezone_offset == hours
+    assert parse_status({"device": {"timediff": over}}).timezone_offset is None
+
+
+def test_parse_datalog_limits() -> None:
+    """Log sizes and record intervals have an upper limit."""
+    log = {"id": "History", "size": 1_000_000_000_000, "interval": 86_400}
+    over = {"id": "History", "size": 1_000_000_000_001, "interval": 86_401}
+
+    kept = parse_status({"datalogs": [log]}).datalog("History")
+    rejected = parse_status({"datalogs": [over]}).datalog("History")
+
+    assert (kept.size, kept.interval) == (1_000_000_000_000, 86_400)
+    assert (rejected.size, rejected.interval) == (None, None)
+
+
+def test_parse_rejects_times_in_the_future(freezer) -> None:
+    """A time more than a day ahead of Home Assistant's clock is not believed."""
+    freezer.move_to("2026-12-09T12:00:00+00:00")
+    day_ahead = 1_796_904_000  # 2026-12-10T12:00:00+00:00
+
+    assert parse_status({"stats": {"starttime": day_ahead}}).start_time == day_ahead
+    assert parse_status({"stats": {"starttime": day_ahead + 1}}).start_time is None
+
+
+async def test_garbage_status_at_startup_creates_every_entity(
+    hass: HomeAssistant,
+) -> None:
+    """Impossible numbers show as unknown, and no entity is missing."""
+    connection = _Connection()
+    connection.answer = _Response(_filled(9.7e18))
+    await _setup(hass, connection)
+
+    for key in (
+        "last_restart",
+        "wifi_connected_since",
+        "wifi_signal",
+        "free_memory",
+        "datalog_delay",
+    ):
+        _, entity_id = _state(hass, "sensor", key)
+        assert hass.states.get(entity_id).state == "unknown", key
+
+
+async def test_garbage_time_after_startup_shows_unknown(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A later impossible time replaces the old value with unknown."""
+    connection = _Connection()
+    await _setup(hass, connection)
+    _, restart = _state(hass, "sensor", "last_restart")
+    assert hass.states.get(restart).state != "unknown"
+
+    connection.answer = _Response({**GOOD, "stats": {"starttime": 9.7e18}})
+    freezer.tick(STATUS_INTERVAL)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+    assert hass.states.get(restart).state == "unknown"
+
+
+async def _next_read(hass: HomeAssistant, freezer) -> None:
+    freezer.tick(STATUS_INTERVAL)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _device(hass: HomeAssistant, entry: MockConfigEntry) -> dr.DeviceEntry:
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return device
+
+
+@pytest.mark.parametrize("unknown", [None, "", 9])
+async def test_firmware_version_follows_the_status(
+    hass: HomeAssistant, freezer, unknown: Any
+) -> None:
+    """A firmware update shows on the device page; an unknown one changes nothing."""
+    connection = _Connection()
+    entry = await _setup(hass, connection)
+    assert _device(hass, entry).sw_version == "02_08_03"
+
+    newer = {**GOOD, "stats": {**GOOD["stats"], "version": "02_09_00"}}
+    connection.answer = _Response(newer)
+    await _next_read(hass, freezer)
+    assert _device(hass, entry).sw_version == "02_09_00"
+
+    stats = {**GOOD["stats"], "version": unknown}
+    connection.answer = _Response({**GOOD, "stats": stats})
+    await _next_read(hass, freezer)
+    assert _device(hass, entry).sw_version == "02_09_00"
+
+
+async def test_device_page_links_to_the_iotawatt(hass: HomeAssistant) -> None:
+    """The Visit link is the stored address, and follows it after a reload."""
+    connection = _Connection()
+    entry = await _setup(hass, connection)
+    assert _device(hass, entry).configuration_url == "http://iota.test"
+
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        hass.config_entries.async_update_entry(entry, data={"host": "192.0.2.7"})
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert _device(hass, entry).configuration_url == "http://192.0.2.7"

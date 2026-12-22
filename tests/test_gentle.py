@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncGenerator
 import time
 from typing import Any
 from unittest.mock import patch
@@ -17,6 +18,8 @@ from custom_components.iotawatt import gentle
 from custom_components.iotawatt.const import CONNECTION_ERRORS, DOMAIN
 from custom_components.iotawatt.gentle import GarbledAnswerError, build_api
 from homeassistant.core import HomeAssistant
+
+from .fake_iotawatt import FakeIotawatt
 
 IO = {
     "inputs": [{"channel": 0}, {"channel": 1}],
@@ -242,6 +245,9 @@ def test_a_library_without_the_methods_is_used_unchanged() -> None:
     assert type(build_api(OldApi)) is OldApi
 
 
+@pytest.mark.expect_log(
+    r"Ignoring impossible reset time .* from IoTaWatt sensor (heat_pump|solar)\.wh;"
+)
 async def test_coordinator_retries_a_garbled_answer_with_fresh_lists(
     hass: HomeAssistant,
 ) -> None:
@@ -270,3 +276,88 @@ async def test_coordinator_retries_a_garbled_answer_with_fresh_lists(
 
         assert coordinator.last_update_success
         assert device.count("io") == 2  # read again for the retry
+
+
+# Short enough to have passed by the next update. Not zero, which would also
+# make a list that was read a moment ago count as changed.
+_JUST_PASSED = 1e-9
+
+
+def _move_readings(device: FakeIotawatt, step: int) -> None:
+    """Change the live readings in the status answer, as a real device does."""
+    for series in device.series:
+        series.value += step
+        if series.status is None:
+            continue  # an output, or a made-up input: built from ``value``
+        key = "Vrms" if "Vrms" in series.status else "Watts"
+        reading = series.status[key]
+        series.status[key] = (
+            f"{int(reading) + step:>2d}" if key == "Watts" else reading + step
+        )
+
+
+@pytest.fixture
+async def moving_entry(
+    hass: HomeAssistant, fake_recorded_iotawatt: FakeIotawatt
+) -> AsyncGenerator[MockConfigEntry]:
+    """The integration set up against the recorded device, with no request gap."""
+    with patch.object(gentle, "REQUEST_GAP", 0):
+        entry = MockConfigEntry(
+            domain=DOMAIN, data={"host": fake_recorded_iotawatt.host}
+        )
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        yield entry
+
+
+async def test_live_readings_do_not_count_as_a_changed_list(
+    moving_entry: MockConfigEntry, fake_recorded_iotawatt: FakeIotawatt
+) -> None:
+    """The status answer carries readings; only its lists decide on a re-read."""
+    device = fake_recorded_iotawatt
+    coordinator = moving_entry.runtime_data
+
+    # The refresh time passes, and the readings have moved since the first read.
+    with patch.object(gentle, "LIST_REFRESH", _JUST_PASSED):
+        _move_readings(device, 1)
+        await coordinator.async_refresh()
+    assert device.count("io") == 2
+
+    # The lists are the same, so they are reused for another ten minutes.
+    for step in (2, 3, 4):
+        _move_readings(device, step)
+        await coordinator.async_refresh()
+
+    assert coordinator.last_update_success
+    assert device.count("io") == 2
+    assert device.count("series") == 2
+
+
+@pytest.mark.parametrize(("attribute", "new"), [("name", "Renamed"), ("unit", "Amps")])
+# The old name is then missing for a while, which is logged.
+@pytest.mark.expect_log("is missing from the device's answer")
+async def test_a_changed_output_is_still_checked_again_next_update(
+    moving_entry: MockConfigEntry,
+    fake_recorded_iotawatt: FakeIotawatt,
+    attribute: str,
+    new: str,
+) -> None:
+    """A new output name or unit is read again at once, readings moving or not."""
+    device = fake_recorded_iotawatt
+    coordinator = moving_entry.runtime_data
+    output = next(s for s in device.series if s.channel is None)
+    setattr(output, attribute, new)
+
+    with patch.object(gentle, "LIST_REFRESH", _JUST_PASSED):
+        _move_readings(device, 1)
+        await coordinator.async_refresh()
+    assert device.count("io") == 2
+
+    for step in (2, 3, 4):
+        _move_readings(device, step)
+        await coordinator.async_refresh()
+
+    assert coordinator.last_update_success
+    assert device.count("io") == 3  # once more, then reused again
+    assert device.count("series") == 3

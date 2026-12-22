@@ -57,7 +57,7 @@ rules:
   reauthentication-flow: done
   test-coverage:
     status: done
-    comment: "100% of statements in custom_components/iotawatt are covered (257 tests); CI fails below 95% (.coveragerc, tests job)."
+    comment: "100% of statements in custom_components/iotawatt are covered; CI fails below 95% (.coveragerc, tests job)."
   # Gold
   devices: done
   diagnostics: done
@@ -66,7 +66,7 @@ rules:
     comment: "A device found by DHCP or mDNS that is already set up gets its host updated (matched by MAC address)."
   discovery:
     status: done
-    comment: "The firmware announces its device name as DHCP host name and as an mDNS _http._tcp service; both are matched in manifest.json."
+    comment: "The firmware announces its device name as DHCP host name and as an mDNS _http._tcp service; both are matched in manifest.json, as are DHCP requests from devices already set up."
   docs-data-update: done
   docs-examples: done
   docs-known-limitations: done
@@ -80,7 +80,7 @@ rules:
   entity-category: done
   entity-device-class:
     status: done
-    comment: "Every channel sensor has a device class (VARh uses reactive_energy, unit varh; tests/test_reactive_energy.py) and so does every diagnostic sensor that has one; text-only diagnostics have none."
+    comment: "Every sensor that can have a device class has one; text-only diagnostics have none. VARh has none, as in core: the device reports the reactive energy of the last interval, which needs state class measurement, and the reactive_energy device class only allows total and total_increasing (tests/test_reactive_energy.py)."
   entity-disabled-by-default: done
   entity-translations:
     status: exempt
@@ -93,7 +93,7 @@ rules:
       other entity has an untranslated name.
   exception-translations:
     status: done
-    comment: "The restart button's four errors use translation_domain and translation_key, with texts in the exceptions section of translations/en.json; tests/test_device_status.py checks the keys. Messages in coordinator update failures are log-only and stay as in core."
+    comment: "The restart button's four errors, the rejected-login error and both unreachable or failed read errors use translation_domain and translation_key, with texts in the exceptions section of translations/en.json; tests/test_device_status.py and tests/test_reauth.py check them. The rejected-login text is also shown on the integration page."
   icon-translations:
     status: done
     comment: "The only icons the integration sets (mdi:flash on frequency and reactive-energy sensors) are in icons.json by translation key; no description sets an icon in code."
@@ -103,7 +103,7 @@ rules:
   repair-issues: done
   stale-devices:
     status: exempt
-    comment: "The integration creates one device per config entry (the IoTaWatt, found by its MAC address). Inputs and outputs are entities of it, and a removed channel loses its entities (tests/test_devices.py), so there are no other devices to clean up."
+    comment: "The integration creates one device per config entry (the IoTaWatt, found by its MAC address). Inputs and outputs are entities of it, and a channel removed while Home Assistant runs loses its enabled sensors (tests/test_devices.py). Its disabled sensors, and sensors removed while Home Assistant was off, stay until the user deletes them (docs/entities.md). Either way there are no other devices to clean up."
   # Platinum
   async-dependency: done
   inject-websession: done

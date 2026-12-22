@@ -12,10 +12,10 @@ It is a community project, not part of Home Assistant, built on the built-in int
 ## Why use this instead of the built-in integration
 
 - **Every sensor is manageable.** The built-in integration gives unique IDs only to inputs, so outputs can't be renamed, given an area or managed in the UI. Here, inputs and outputs all have unique IDs and sit on the IoTaWatt device. See [Unique IDs for outputs](#unique-ids-for-outputs).
-- **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish come back with their history (Home Assistant 2027.1 does this itself), a dropped request is retried once, and waits grow while the device keeps failing. Each fix, with its limits and how it is tested, is in [docs/fixes.md](docs/fixes.md).
+- **It copes with an unstable IoTaWatt.** Impossible readings (such as -1e17 W) are ignored, sensors that briefly vanish come back with their history (Home Assistant 2027.1 does this itself), a changed unit is picked up without a restart, a dropped request is retried once, and waits grow while the device keeps failing. Each fix, with its limits and how it is tested, is in [docs/fixes.md](docs/fixes.md).
 - **It is gentle on the device.** Polling stays at 30 seconds, channel lists are read every 10 minutes, requests are spaced out and garbled answers are refused. The IoTaWatt is a small chip that crashes under load ([why](docs/stability.md)).
 - **You can see how the device is doing.** Connection, restarts, Wi-Fi, free memory, data log delay and clock battery sensors, an optional Restart button, and a diagnostics download for bug reports.
-- **Setup is easy to keep working.** The IoTaWatt is found automatically, a changed address is picked up, **Reconfigure** changes the address or login without losing history, and a changed password is asked for instead of leaving sensors unavailable.
+- **Setup is easy to keep working.** The IoTaWatt is found automatically, a changed address is usually picked up, **Reconfigure** changes the address or login without losing history, and a changed password is asked for instead of leaving sensors unavailable. A different IoTaWatt at the stored address is refused, so its readings are not mixed into yours (checked when the integration connects).
 - **Switching keeps your history.** Installs from `kuralabs/iotawatt_ha`, `darek-margas/iotawatt_ha`, `llamafilm/iotawatt-hacs` and `No-Signal/ha-iotawatt` are migrated automatically.
 - **It is tested.** Automated tests on the oldest and newest supported Home Assistant (100% coverage of the integration, strict type checking), an end-to-end test against a fake IoTaWatt, and a check against the real Home Assistant container before each release.
 
@@ -40,7 +40,7 @@ Requires Home Assistant 2027.1 or newer. Back up first. This integration replace
 
 If your IoTaWatt still has its default name (or one starting with `iotawatt`), Home Assistant usually finds it and shows it under **Settings → Devices & services** as discovered; select **Add** and confirm. Otherwise use **Add integration → IoTaWatt**. Setup asks for up to three values:
 
-- **Host**: the host name or IP address of your IoTaWatt, for example `iotawatt.local` or `192.168.1.50` (no `http://`). A reserved address on your router stops it changing. Setup checks that the device answers before saving.
+- **Host**: the host name or IP address of your IoTaWatt, for example `iotawatt.local` or `192.168.1.50`. A pasted `http://` address works too; `https://` and paths are refused. A reserved address on your router stops it changing. Setup checks that the device answers before saving.
 - **Username** and **Password**: asked only if the IoTaWatt has a login. Use the ones from the device's own web page. The *user* login is enough for the sensors; the optional Restart button needs *admin*.
 
 There is no options page: polling intervals are fixed on purpose. To change the address or login without losing entities and history, use **Reconfigure** in the entry's three-dot menu; a different IoTaWatt is refused. If the password changes, Home Assistant asks for the new one.
@@ -77,7 +77,7 @@ Inputs keep core's unique ID (`{mac}-input-{channel}-{unit}`). Outputs get `{MAC
 
 - **Sensors often go unavailable?** Check the IoTaWatt's own **Status** page. If its running time keeps resetting to a few minutes, the device is restarting, which this integration cannot prevent. See [About IoTaWatt stability](docs/stability.md).
 - **Other problems:** see [docs/entities.md](docs/entities.md#troubleshooting).
-- **Reporting a bug:** use the [issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not Home Assistant or the IoTaWatt project. Include your versions, any IoTaWatt lines from the Home Assistant log and the diagnostics file (**Download diagnostics** on the IoTaWatt device page; address, username, password and MAC address are removed).
+- **Reporting a bug:** use the [issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not Home Assistant or the IoTaWatt project. Attach the diagnostics file (**Download diagnostics** on the IoTaWatt device page; it has the device's health and recent errors, without the address, username, password or MAC address) and include your versions and any IoTaWatt lines from the Home Assistant log.
 
 ## Supporting the project
 

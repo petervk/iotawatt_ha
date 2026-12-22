@@ -13,6 +13,8 @@ from custom_components.iotawatt.const import DOMAIN
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 HOST = "iotawatt.local"
 
@@ -112,6 +114,7 @@ async def test_connection_failure_at_startup_is_retried_later(
     assert not _reauth_flows(hass)
 
 
+@EXPECT_UNREACHABLE
 async def test_unreachable_while_rechecking_the_password_fails_the_poll(
     hass: HomeAssistant, device: _Device
 ) -> None:
@@ -127,6 +130,7 @@ async def test_unreachable_while_rechecking_the_password_fails_the_poll(
     assert not _reauth_flows(hass)
 
 
+@pytest.mark.expect_log(r"Authentication failed while fetching iotawatt\.local data")
 async def test_password_rejected_again_on_the_retry_asks_for_it(
     hass: HomeAssistant, device: _Device
 ) -> None:

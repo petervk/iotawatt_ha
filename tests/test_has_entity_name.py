@@ -155,8 +155,10 @@ async def test_a_channel_added_later_gets_the_same_style_of_entity_id(
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         sensors.update(_sensors(with_oven=True))
-        await entry.runtime_data.async_refresh()
-        await hass.async_block_till_done()
+        # A new sensor is created once two updates agree on it.
+        for _ in range(2):
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
 
     registry = er.async_get(hass)
     oven = registry.async_get_entity_id("sensor", DOMAIN, OVEN_ID)

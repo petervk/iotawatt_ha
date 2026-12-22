@@ -16,13 +16,19 @@ answering that status request. This module:
 * re-reads the two lists every ``LIST_REFRESH`` instead of every update, and
   sooner after a failed update, a refused query, or a list that just changed
   (so a one-off incomplete list is checked again at the next update instead of
-  being kept for ten minutes);
+  being kept for ten minutes). Changed means a channel, name or unit; the
+  live readings in the status answer do not count;
 * leaves at least ``REQUEST_GAP`` seconds between two requests to the device;
+* checks that the two lists have the expected shape, and that there is a
+  series for every input. Anything else would fail with an unexpected error,
+  which skips the retry and the longer waits;
 * checks that every row of a query answer has exactly one value per series
   asked for. A short or long row would otherwise put values on the wrong
   sensors, or fail with an unexpected error. Such an answer, or an error
   message in place of rows, makes the update fail like a dropped connection
-  (and the coordinator tries once more).
+  (and the coordinator tries once more);
+* treats a Wi-Fi status of the wrong shape, and a name that cannot be put in a
+  query address, the same way.
 
 THE TWO NUMBERS BELOW ARE GUESSES. They were not measured on a device.
 """
@@ -31,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from functools import partial
 import logging
 import math
 import time
@@ -77,22 +84,60 @@ def check_rows(values: Any, columns: int, url: str) -> None:
             )
 
 
+def _check_list(answer: Any, key: str, texts: tuple[str, ...]) -> list[Any]:
+    """Return ``answer[key]``, a list of objects that have the ``texts`` strings."""
+    entries = answer.get(key) if isinstance(answer, dict) else None
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and all(isinstance(entry.get(t), str) for t in texts)
+        for entry in entries
+    ):
+        raise GarbledAnswerError(f"IoTaWatt answer has no usable list of {key}")
+    return entries
+
+
+def check_io(answer: Any) -> tuple[Any, ...]:
+    """Raise GarbledAnswerError unless the inputs and outputs can be read.
+
+    Returns what the answer lists: the input channels and the outputs' names
+    and units. The rest of the answer is live readings, which differ on
+    almost every read.
+    """
+    inputs = _check_list(answer, "inputs", ())
+    outputs = _check_list(answer, "outputs", ("name", "units"))
+    return (
+        [entry.get("channel") for entry in inputs],
+        [(entry["name"], entry["units"]) for entry in outputs],
+    )
+
+
+def check_series(answer: Any, inputs: int) -> tuple[Any, ...]:
+    """Raise GarbledAnswerError unless there is a series for every input.
+
+    Returns the series' names and units.
+    """
+    series = _check_list(answer, "series", ("name", "unit"))
+    if len(series) < inputs:
+        raise GarbledAnswerError(
+            f"IoTaWatt lists {len(series)} series for {inputs} inputs"
+        )
+    return tuple((entry["name"], entry["unit"]) for entry in series)
+
+
 class _ListCache:
     """One device answer that rarely changes, reused for a while."""
 
     def __init__(self) -> None:
         self.response: Any = None
-        self.content: bytes | None = None
+        self.listed: tuple[Any, ...] | None = None
         self.read_at = -math.inf
 
     def fresh(self, now: float) -> bool:
         """Return True if the stored answer is recent enough to reuse."""
         return self.response is not None and now - self.read_at < LIST_REFRESH
 
-    def store(self, response: Any, now: float) -> None:
-        """Keep a new answer; if it differs from the last one, read it again soon."""
-        content = response.content
-        if self.content is not None and content != self.content:
+    def store(self, response: Any, listed: tuple[Any, ...], now: float) -> None:
+        """Keep a new answer; if it lists something else, read it again soon."""
+        if self.listed is not None and listed != self.listed:
             # Changed since last time: use it, but read it again at the next
             # update, so a one-off incomplete answer is not kept.
             _LOGGER.debug("IoTaWatt list changed; reading it again next update")
@@ -100,7 +145,7 @@ class _ListCache:
         else:
             self.read_at = now
         self.response = response
-        self.content = content
+        self.listed = listed
 
     def expire(self) -> None:
         """Make the next request read the list from the device again."""
@@ -137,10 +182,22 @@ class GentleMixin(_Base):
                     await asyncio.sleep(wait)
                 try:
                     return await original_get(*get_args, **get_kwargs)
+                except httpx2.InvalidURL as err:
+                    # A garbled name from the device ends up in the address.
+                    raise GarbledAnswerError(
+                        f"IoTaWatt sent a name that cannot be queried: {err}"
+                    ) from err
                 finally:
                     self._gentle_last_request = time.monotonic()
 
         connection.get = paced_get
+
+    async def connect(self) -> bool:
+        """Connect; a Wi-Fi status of the wrong shape is a garbled answer."""
+        try:
+            return await super().connect()
+        except (AttributeError, TypeError) as err:
+            raise GarbledAnswerError("IoTaWatt Wi-Fi status could not be read") from err
 
     def expire_lists(self) -> None:
         """Read both lists again at the next update (call after a failure)."""
@@ -148,14 +205,18 @@ class GentleMixin(_Base):
         self._gentle_series.expire()
 
     async def _gentle_cached(
-        self, cache: _ListCache, fetch: Callable[[], Awaitable[Any]]
+        self,
+        cache: _ListCache,
+        fetch: Callable[[], Awaitable[Any]],
+        check: Callable[[Any], tuple[Any, ...]],
     ) -> Any:
         """Return the cached answer if fresh, otherwise ask the device."""
         now = time.monotonic()
         if cache.fresh(now):
             return cache.response
         response = await fetch()
-        cache.store(response, now)
+        # An answer that fails the check is not kept.
+        cache.store(response, check(response.json()), now)
         if not cache.fresh(now):
             # It changed: the other list probably did too. Read both again.
             self.expire_lists()
@@ -165,13 +226,23 @@ class GentleMixin(_Base):
     # (hence the library's camelCase). Each calls ``super()`` for the real work.
     async def _getInputsandOutputs(self) -> Any:
         """Read the input and output list, at most once per ``LIST_REFRESH``."""
-        return await self._gentle_cached(self._gentle_io, super()._getInputsandOutputs)
+        return await self._gentle_cached(
+            self._gentle_io, super()._getInputsandOutputs, check_io
+        )
 
     async def _getQueryShowSeries(self) -> Any:
         """Read the list of series, at most once per ``LIST_REFRESH``."""
-        return await self._gentle_cached(
-            self._gentle_series, super()._getQueryShowSeries
+        # The library reads the inputs first, and takes each input's name from
+        # the series in the same position.
+        io = self._gentle_io.response
+        inputs = len(io.json()["inputs"]) if io else 0
+        check = partial(check_series, inputs=inputs)
+        response = await self._gentle_cached(
+            self._gentle_series, super()._getQueryShowSeries, check
         )
+        # A stored list is checked against the inputs just read, too.
+        check(response.json())
+        return response
 
     async def _getQuerySelectSeriesCurrent(
         self, sensor_names: list[str], timespan: int

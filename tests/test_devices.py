@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 import yaml
 
@@ -76,12 +77,13 @@ async def test_all_inputs_and_outputs_share_one_device(
 async def test_new_inputs_and_outputs_appear_without_a_restart(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
-    """A channel or output added on the device gets a sensor on a later poll."""
+    """A channel or output added on the device gets a sensor after two polls."""
     entry = await _setup(hass, fake_iotawatt.host)
     before = _sensor_unique_ids(hass, entry)
 
     fake_iotawatt.series.append(Series("oven", "Watts", 1200.0, channel=3, wh=10.0))
     fake_iotawatt.series.append(Series("house", "Watts", 900.0, wh=8.0))
+    await _poll(hass, entry)
     await _poll(hass, entry)
 
     added = _sensor_unique_ids(hass, entry) - before
@@ -91,6 +93,9 @@ async def test_new_inputs_and_outputs_appear_without_a_restart(
     assert len(_devices(hass, entry)) == 1
 
 
+@pytest.mark.expect_log(
+    r"IoTaWatt sensor \S+ \(solar(\.wh)?\) (is|was) missing from the device"
+)
 async def test_a_removed_channel_loses_its_entity_but_not_the_device(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:

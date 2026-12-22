@@ -71,6 +71,9 @@ def test_normal_reset_time_passes_through() -> None:
     assert entity.last_reset == datetime(2026, 11, 10, 0, 0)
 
 
+@pytest.mark.expect_log(
+    r"Ignoring impossible reset time .* from IoTaWatt sensor solar\.wh;"
+)
 @pytest.mark.parametrize(
     "begin",
     [
@@ -89,6 +92,9 @@ def test_impossible_reset_time_makes_the_sensor_unknown(begin: object) -> None:
     assert entity.last_reset is None
 
 
+@pytest.mark.expect_log(
+    r"Ignoring impossible reset time .* from IoTaWatt sensor solar\.wh;"
+)
 def test_last_good_reset_time_is_kept_and_the_sensor_recovers(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

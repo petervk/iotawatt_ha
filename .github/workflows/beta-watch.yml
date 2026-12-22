@@ -34,10 +34,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The scripts are taken from main, like this file: next may not have them yet.
+      - name: Keep main's scripts
+        run: cp -r tools "$RUNNER_TEMP/tools"
+
       # Test the work for the next Home Assistant release when it exists.
       - name: Use the next branch if there is one
         run: |
-          if git ls-remote --exit-code --heads origin next > /dev/null; then
+          # Exit code 2 means there is no such branch; anything else is an error.
+          status=0
+          git ls-remote --exit-code --heads origin next > /dev/null || status=$?
+          if [ "$status" != 0 ] && [ "$status" != 2 ]; then
+            exit "$status"
+          fi
+          if [ "$status" = 0 ]; then
             git fetch --depth=1 origin next
             git checkout -q FETCH_HEAD
             echo "Testing the next branch." >> "$GITHUB_STEP_SUMMARY"
@@ -84,36 +94,17 @@ jobs:
         if: steps.ver.outputs.active == 'true'
         run: |
           base=$(tr -d '[:space:]' < .github/core-baseline.txt)
-          list() {
-            gh api "repos/home-assistant/core/contents/homeassistant/components/iotawatt?ref=$1" \
-              --jq '.[] | "\(.path) \(.sha)"' | sort
-          }
-          if ! list "$base" > base.txt || ! list "${{ steps.ver.outputs.beta }}" > beta.txt; then
-            echo "changed=unknown" >> "$GITHUB_OUTPUT"
-            echo "Could not compare core's files (GitHub API error); compare by hand." | tee changes.txt
-          elif diff -q base.txt beta.txt > /dev/null; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No files changed in core's iotawatt integration since $base." | tee changes.txt
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            {
-              echo "Files in core's iotawatt integration that differ between"
-              echo "$base and ${{ steps.ver.outputs.beta }} (added, removed or changed):"
-              diff base.txt beta.txt | grep '^[<>]' | awk '{print $2}' | sort -u | sed 's/^/- /'
-              echo
-              echo "Compare: https://github.com/home-assistant/core/compare/$base...${{ steps.ver.outputs.beta }}"
-            } | tee changes.txt
-          fi
-          cat changes.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 "$RUNNER_TEMP/tools/core_watch.py" compare "$base" \
+            "${{ steps.ver.outputs.beta }}" > changes.txt
+          tee -a "$GITHUB_STEP_SUMMARY" < changes.txt
 
       - name: Run the tests against the beta
         id: tests
         if: steps.ver.outputs.active == 'true'
         run: |
           set +e
-          # --pre only for Home Assistant itself; the library stays on a stable release.
-          pip install --pre "pytest-homeassistant==${{ steps.ver.outputs.beta }}" > install.log 2>&1 \
-            && pip install "$(jq -r '.requirements[0]' custom_components/iotawatt/manifest.json)" >> install.log 2>&1
+          python "$RUNNER_TEMP/tools/install_test_requirements.py" \
+            "${{ steps.ver.outputs.beta }}" > install.log 2>&1
           if [ $? -ne 0 ]; then
             echo "result=install_failed" >> "$GITHUB_OUTPUT"
             tail -n 30 install.log > tests.txt
