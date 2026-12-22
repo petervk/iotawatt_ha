@@ -21,12 +21,10 @@ Left out, because they cannot happen:
   one, the announcement gives the entry its new address instead of a card. The
   card in those rows appeared while the device asked for its login.
 * A waiting card next to an old entry at the same address: it should never be
-  offered (#244); ``test_a_card_never_replaces_an_entry`` covers one that is.
+  offered; the tests at the end cover an entry that takes its ID while a card
+  waits.
 * Reauth with a waiting card: a card only waits beside an entry that moved,
   which reauth does not apply to.
-
-A row with ``bug=`` says what should happen and is expected to fail until the
-issue is fixed.
 """
 
 from __future__ import annotations
@@ -233,14 +231,11 @@ class Row:
     stored: str  # the entries afterwards
     cards: int = 0  # discovered cards left open
     log: str | None = None  # a message the situation is expected to log
-    bug: int | None = None  # open issue: the row says what should happen
 
 
 NEW = "discovery_confirm > added"
 NEW_LOGIN = "discovery_confirm > auth > added"
 KNOWN = "already_configured"
-# Open issues. Their rows fail today; the fix removes the mark.
-OLD_ENTRY_OFFERED, CARD_STAYS, REAUTH_OTHER = 244, 245, 246
 # What the old entry logs when it starts beside the new one.
 SECOND = "is the same IoTaWatt as"
 REJECTED = "could not authenticate"
@@ -299,7 +294,7 @@ ROWS = [
     # With a login the mDNS card has no MAC address: two cards (documented).
     Row("dhcp", "login", "none", True, NEW_LOGIN, "here id login"),
     Row("dhcp", "gone", "none", True, "already_in_progress", "", 1),
-    Row("dhcp", "login", "moved", True, KNOWN, "here id", 1),
+    Row("dhcp", "login", "moved", True, KNOWN, "here id"),
     # -- mDNS (no MAC address; it is read from the device) -----------------
     Row("mdns", "open", "none", False, NEW, "here id"),
     Row("mdns", "login", "none", False, NEW_LOGIN, "here id login"),
@@ -393,10 +388,10 @@ ROWS = [
     Row("user", "open", "moved", True, "already_configured", "before id", 1),
     Row("user", "gone", "moved", True, "user(cannot_connect)", "before id", 1),
     Row("user", "other", "moved", True, "added", "before id, here other-id", 0),
-    Row("dhcp", "open", "moved", True, KNOWN, "here id", 0, bug=CARD_STAYS),
-    Row("dhcp", "gone", "moved", True, KNOWN, "here id", 0, bug=CARD_STAYS),
+    Row("dhcp", "open", "moved", True, KNOWN, "here id", 0),
+    Row("dhcp", "gone", "moved", True, KNOWN, "here id", 0),
     Row("dhcp", "other", "moved", True, NEW, "before id, here other-id", 0),
-    Row("mdns", "open", "moved", True, KNOWN, "here id", 0, bug=CARD_STAYS),
+    Row("mdns", "open", "moved", True, KNOWN, "here id", 0),
     Row("mdns", "gone", "moved", True, "cannot_connect", "before id", 1),
     Row("mdns", "other", "moved", True, NEW, "before id, here other-id", 0),
     Row(
@@ -407,7 +402,6 @@ ROWS = [
         "reconfigure_successful",
         "here id",
         0,
-        bug=CARD_STAYS,
     ),
     Row(
         "reconfigure",
@@ -417,7 +411,6 @@ ROWS = [
         "reconfigure(invalid_auth) > reconfigure_successful",
         "here id login",
         0,
-        bug=CARD_STAYS,
     ),
     Row(
         "reconfigure",
@@ -437,7 +430,6 @@ ROWS = [
         KNOWN,
         "here no-id",
         0,
-        bug=OLD_ENTRY_OFFERED,
         log=SECOND,
     ),
     Row(
@@ -448,7 +440,6 @@ ROWS = [
         KNOWN,
         "here no-id",
         0,
-        bug=OLD_ENTRY_OFFERED,
         log=SECOND,
     ),
     Row(
@@ -459,16 +450,12 @@ ROWS = [
         "reauth_confirm > wrong_device",
         "here no-id",
         0,
-        bug=REAUTH_OTHER,
     ),
 ]
 
 
 def _marks(row: Row) -> list[pytest.MarkDecorator]:
-    marks = [pytest.mark.expect_log(row.log)] if row.log else []
-    if row.bug:
-        marks.append(pytest.mark.xfail(strict=True, reason=f"issue #{row.bug}"))
-    return marks
+    return [pytest.mark.expect_log(row.log)] if row.log else []
 
 
 @pytest.mark.parametrize(
@@ -503,7 +490,6 @@ async def test_setup_situation(hass: HomeAssistant, network, row: Row) -> None:
     assert (seen, _stored(hass), _cards(hass)) == (row.seen, row.stored, row.cards)
 
 
-@pytest.mark.xfail(strict=True, reason=f"issue #{OLD_ENTRY_OFFERED}")
 async def test_a_card_never_replaces_an_entry(hass: HomeAssistant, network) -> None:
     """An old entry stays, even when a card was offered before it loaded."""
     _plug_in(network, "gone")
@@ -520,3 +506,39 @@ async def test_a_card_never_replaces_an_entry(hass: HomeAssistant, network) -> N
         await hass.async_block_till_done()
 
     assert hass.config_entries.async_get_entry(entry.entry_id) is not None
+
+
+@pytest.mark.parametrize(
+    "login",
+    [False, pytest.param(True, marks=pytest.mark.expect_log(REJECTED))],
+)
+async def test_a_waiting_card_cannot_take_over_an_entry(
+    hass: HomeAssistant, network, login: bool
+) -> None:
+    """A card is no use once an entry at another address turns out to be it."""
+    _plug_in(network, "gone")
+    entry = _add_entry(hass, "old")
+    hass.config_entries.async_update_entry(entry, data={"host": BEFORE})
+    assert await async_setup_component(hass, DOMAIN, {})
+    await hass.async_block_till_done()
+    _plug_in(network, "login" if login else "open")
+    card = await _discover(hass, "mdns")
+    assert card["type"] is FlowResultType.FORM
+
+    # The device is back at the old address, so the entry loads and takes its ID.
+    network.devices[0].users = {}
+    network.at[BEFORE] = network.devices[0]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.unique_id == MAC
+
+    flows = hass.config_entries.flow
+    _plug_in(network, "login" if login else "open")
+    result = await flows.async_configure(card["flow_id"], {})
+    if login:
+        result = await flows.async_configure(result["flow_id"], LOGIN)
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
