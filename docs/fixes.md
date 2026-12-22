@@ -61,7 +61,9 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **The problem (also in core).** If an output or input was changed on the IoTaWatt to another unit (say Watts to VA), its sensor kept showing the old unit and device class with the new numbers, until Home Assistant restarted. Wrong data went into statistics without any sign (issue #195).
 
-**What happens now.** When the unit changes, the sensor is loaded again with the right unit, device class and state class (`unit_change.py`). The change is seen when the channel list is next read, up to 10 minutes later.
+**What happens now.** When the unit changes, the sensor is loaded again with the right unit, device class and state class (`unit_change.py`). The change is seen when the channel list is next read, up to 10 minutes later, and acted on at the update after that.
+
+**Damaged answers (issue #234).** The IoTaWatt sometimes answers with damaged data, and the library keeps what it read even when the update then fails. So a changed unit, or a new sensor, is only acted on after **two successful updates in a row** agree on it (about 30 seconds apart; two is a guess that one bad answer does not repeat). Meanwhile a sensor whose unit looks different is unavailable, and a new input or output appears one update later than it otherwise would.
 
 - An **output** keeps its entity, name and history. Home Assistant may show its "units changed" notice for the statistics, which is right here.
 - An **input's** unique ID includes the unit, as in core, so it gets a new entity. The old one stays, unavailable.
@@ -69,7 +71,7 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **Limits.** Like any sensor, a new entity for a unit that is off by default (such as Volts or VA) starts disabled. An entity you already have stays enabled or disabled as it was. Delete leftovers by hand under **Settings → Devices & services → Entities**.
 
-**How it is tested.** `tests/test_unit_change.py`, against the fake IoTaWatt: an output changed to VA keeps its registry entry and never shows the new number with the old unit; its energy sensor is unavailable (also after more polls than a missing sensor is held) and returns; an input changed from Volts to Watts and from Watts to Volts.
+**How it is tested.** `tests/test_unit_change.py`, against the fake IoTaWatt: an output changed to VA keeps its registry entry and never shows the new number with the old unit; its energy sensor is unavailable (also after more polls than a missing sensor is held) and returns; an input changed from Volts to Watts and from Watts to Volts; and a series list with one entry missing for one update leaves no extra sensors. `tests/test_garbage_bugs.py`: a wrong unit read during a failed update does not stick.
 
 ## One retry before sensors go unavailable
 
@@ -181,14 +183,14 @@ A waiting discovered card does not stop you from adding the device another way (
 The library also trusts the shape of every answer. One of those projects found that the IoTaWatt occasionally sends rows with the wrong number of values. If a row is too long, the values are still taken by position, so a shifted row could put values on the wrong sensors without any error.
 
 **What happens now.**
-- The two lists are read **every 10 minutes** instead of every 30 seconds. They are read sooner after a failed update, and at the next update after a list changed, so a one-off incomplete list is checked again straight away instead of being kept for 10 minutes. After you rename or add a channel or output on the IoTaWatt, it appears in Home Assistant within about 10 minutes.
+- The two lists are read **every 10 minutes** instead of every 30 seconds. They are read sooner after a failed update, and at the next update after a list changed, so a one-off incomplete list is checked again straight away instead of being kept for 10 minutes. Changed means a different channel, name or unit: the status answer also carries live readings, which differ on almost every read. From 2.5.0 to 2.11.1 those counted too, so on a real IoTaWatt both lists were read on every update after the first 10 minutes (issue #239). After you rename or add a channel or output on the IoTaWatt, it appears in Home Assistant within about 10 minutes.
 - Requests are spaced **at least 0.2 seconds apart**.
 - The two lists must have the expected shape, with a series for every input. A list that does not, or an answer with bytes that are not text, counts as a garbled answer too: it is retried, and repeated ones count towards the longer wait, instead of failing with an unexpected error.
 - Every row of a query answer must have exactly one value per series asked for. A garbled row, or an error message in place of rows, makes the update fail like a dropped connection, so the retry above tries again (with fresh lists).
 
 **What changes for you.** Two requests fewer per update most of the time, and an update takes up to about a second longer. If the loaded library is older or different and lacks the methods this relies on, the integration polls exactly as before.
 
-**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds. `tests/test_garbled_answers.py`: bytes that are not text, `null` inputs and outputs, and fewer series than inputs are each retried once, and repeated ones slow the polling without logging a trace.
+**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; readings that move between updates do not cause a re-read, while a changed name or unit still does (against the recorded device); an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds. `tests/test_garbled_answers.py`: bytes that are not text, `null` inputs and outputs, and fewer series than inputs are each retried once, and repeated ones slow the polling without logging a trace.
 
 ## One request fewer at startup
 

@@ -149,27 +149,39 @@ async def async_setup_entry(
         return created[key]
 
     async_add_entities(_create_entity(key) for key in coordinator.data["sensors"])
+    # Fork change: the new sensors and units the last successful update
+    # reported, waiting for the next one to agree (see unit_change.py).
+    pending: dict[str, str] = {}
 
     @callback
     def new_data_received() -> None:
         """Check for new sensors."""
+        # Fork change: a failed update can leave damaged data behind.
+        if not coordinator.last_update_success:
+            return
+        sensors = coordinator.data["sensors"]
         # Forget sensors that are gone, so one that comes back is created again.
-        for key in created.keys() - coordinator.data["sensors"].keys():
+        for key in created.keys() - sensors.keys():
             entity = created.pop(key)
             # Fork change: see unit_change.py. Not deleted, only unloaded.
             if key in coordinator.stale_energy:
                 async_replace_entity(hass, entity, None, async_add_entities)
-        # Fork change: a new unit needs a new entity (see unit_change.py).
-        for key, entity in list(created.items()):
-            if entity.unit_changed:
-                async_replace_entity(
-                    hass, entity, _create_entity(key), async_add_entities
-                )
-        entities = [
-            _create_entity(key)
-            for key in coordinator.data["sensors"]
-            if key not in created
-        ]
+        # Fork change: see unit_change.py. A new unit needs a new entity, and
+        # neither is created until two updates in a row agree.
+        changed = {
+            key: data.getUnit()
+            for key, data in sensors.items()
+            if key not in created or created[key].unit_changed
+        }
+        confirmed = [key for key, unit in changed.items() if pending.get(key) == unit]
+        pending.clear()
+        pending.update(changed)
+        entities = []
+        for key in confirmed:
+            if old := created.get(key):
+                async_replace_entity(hass, old, _create_entity(key), async_add_entities)
+            else:
+                entities.append(_create_entity(key))
         async_add_entities(entities)
 
     coordinator.async_add_listener(new_data_received)
@@ -220,16 +232,25 @@ class IotaWattSensor(IotawattEntity[IotawattUpdater], SensorEntity):
     @property
     @override
     def available(self) -> bool:
-        """Return False while the device leaves this sensor out of its answer."""
-        return super().available and not self.coordinator.missing.is_missing(self._key)
+        """Return False while the device's answer does not fit this sensor."""
+        return (
+            super().available
+            and not self.coordinator.missing.is_missing(self._key)
+            # Fork change: never a number with the wrong unit (unit_change.py).
+            and not self.unit_changed
+        )
 
     @callback
     @override
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
-        # Fork change: this entity is being replaced or unloaded (see
-        # unit_change.py), so never show the new number with the old unit.
-        if self.unit_changed or self._key in self.coordinator.stale_energy:
+        # Fork change: see unit_change.py. After a failed update, or with
+        # another unit, only write that the sensor is unavailable.
+        if not self.coordinator.last_update_success or self.unit_changed:
+            super()._handle_coordinator_update()
+            return
+        # This entity is being unloaded.
+        if self._key in self.coordinator.stale_energy:
             return
 
         if self._key not in self.coordinator.data["sensors"]:

@@ -23,6 +23,7 @@ from homeassistant.core import HomeAssistant
 
 from .fake_iotawatt import FakeIotawatt
 from .fake_iotawatt.device import Series
+from .log_check import EXPECT_UNREACHABLE
 
 
 @pytest.fixture(autouse=True)
@@ -168,7 +169,7 @@ async def test_a_very_long_network_name_is_not_an_error(
     assert not [r for r in caplog.records if "longer than 255" in r.getMessage()]
 
 
-@pytest.mark.xfail(strict=True, reason="unit kept from a failed update, #234")
+@EXPECT_UNREACHABLE
 async def test_a_unit_from_a_failed_update_does_not_stick(
     hass: HomeAssistant, fake_iotawatt: FakeIotawatt
 ) -> None:
