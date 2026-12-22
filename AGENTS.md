@@ -55,6 +55,7 @@ Peter maintains the fork but is not a coder. Explain changes in plain words, say
 - `binary_sensor.py` — platform file for those binary sensors.
 - `unique_id.py` — unique IDs: core's format for inputs, MAC plus name for outputs (the fork's main change).
 - `migrate.py` — moves unique IDs from `kuralabs/iotawatt_ha` and other forks to this fork's format.
+- `duplicate.py` — stops a second entry for one IoTaWatt and raises a repair notice naming both.
 - `missing.py` — keeps sensors that briefly vanish from the device's answer (stopgap for core).
 - `gentle.py` — gentler polling and refusing garbled answers (stopgap for the library).
 - `unit_change.py` — replaces a sensor whose unit was changed on the device (stopgap for core).
