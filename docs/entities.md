@@ -30,7 +30,7 @@ Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies 
 
 Add the integration under **Settings → Devices & services → Add integration → IoTaWatt**. Setup asks for up to three values:
 
-- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50` (no `http://`). Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
+- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50`. A pasted `http://` address works too; `https://` and paths are refused. Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
 - **Username** and **Password**: asked only if the IoTaWatt has a login. Use the user name and password you set on the device's own web page. The *user* login is enough for the power and energy sensors; the optional Restart button needs the *admin* login. If the device has no login, Home Assistant does not ask for these two.
 
 To change the host or login later, use **Reconfigure** in the entry's three-dot menu. Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [Data updates](#data-updates)). If the password changes later, Home Assistant asks for the new one.
