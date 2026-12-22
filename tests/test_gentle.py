@@ -275,6 +275,11 @@ async def test_coordinator_retries_a_garbled_answer_with_fresh_lists(
         assert device.count("io") == 2  # read again for the retry
 
 
+# Short enough to have passed by the next update. Not zero, which would also
+# make a list that was read a moment ago count as changed.
+_JUST_PASSED = 1e-9
+
+
 def _move_readings(device: FakeIotawatt, step: int) -> None:
     """Change the live readings in the status answer, as a real device does."""
     for series in device.series:
@@ -311,7 +316,7 @@ async def test_live_readings_do_not_count_as_a_changed_list(
     coordinator = moving_entry.runtime_data
 
     # The refresh time passes, and the readings have moved since the first read.
-    with patch.object(gentle, "LIST_REFRESH", 0):
+    with patch.object(gentle, "LIST_REFRESH", _JUST_PASSED):
         _move_readings(device, 1)
         await coordinator.async_refresh()
     assert device.count("io") == 2
@@ -339,7 +344,7 @@ async def test_a_changed_output_is_still_checked_again_next_update(
     output = next(s for s in device.series if s.channel is None)
     setattr(output, attribute, new)
 
-    with patch.object(gentle, "LIST_REFRESH", 0):
+    with patch.object(gentle, "LIST_REFRESH", _JUST_PASSED):
         _move_readings(device, 1)
         await coordinator.async_refresh()
     assert device.count("io") == 2
