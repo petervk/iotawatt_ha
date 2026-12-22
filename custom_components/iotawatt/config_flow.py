@@ -158,7 +158,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_dhcp(
         self, discovery_info: DhcpServiceInfo
     ) -> ConfigFlowResult:
-        """Handle a device whose DHCP request carries the IoTaWatt's name."""
+        """Handle a DHCP request from an IoTaWatt, by name or a known MAC."""
         mac = discovery_info.macaddress.upper()
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured(updates={CONF_HOST: discovery_info.ip})
