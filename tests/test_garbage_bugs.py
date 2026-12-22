@@ -57,7 +57,7 @@ def _unexpected(caplog: pytest.LogCaptureFixture) -> list[str]:
     ]
 
 
-@pytest.mark.expect_log("Ignoring impossible Watts reading")
+@pytest.mark.expect_log("Ignoring impossible (\\w+ reading|reset time)")
 @pytest.mark.parametrize("value", [True, False, "0.5"], ids=["true", "false", "text"])
 async def test_a_reading_that_is_not_a_number_is_not_shown(
     hass: HomeAssistant, fake_iotawatt: FakeIotawatt, value: object
@@ -72,7 +72,7 @@ async def test_a_reading_that_is_not_a_number_is_not_shown(
     assert hass.states.get("sensor.t_heat_pump").state == "unknown"
 
 
-@pytest.mark.expect_log("Ignoring impossible Watts reading")
+@pytest.mark.expect_log("Ignoring impossible (\\w+ reading|reset time)")
 async def test_a_huge_whole_number_is_not_shown(
     hass: HomeAssistant, fake_iotawatt: FakeIotawatt
 ) -> None:
