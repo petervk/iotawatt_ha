@@ -209,4 +209,21 @@ The firmware version is shown as the device's software version.
 
 **Not tested on a real device yet.** The uploader, device and passwords parts were read from the firmware source, not from Peter's device (which has no uploader set up; it answers `[]`). Parts a firmware version does not send simply show *unknown* or are not created.
 
-**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values and attributes once enabled, an uploader that appears in a later answer, and the retired entities being deleted on start while everything else is kept. `tests/test_diagnostics.py`: the `device_settings` section, without the address, network name or MAC address. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.
+**Impossible numbers.** An unstable IoTaWatt can send garbage here too. Every number below is checked, and one outside its limits (or NaN or infinite) shows as *unknown* until a good answer arrives. The entity is still created. **All of these limits are guesses**, set far beyond what a real device reports; they are in `limits.py`.
+
+| Status value | Kept when |
+| --- | --- |
+| Every time (device clock, last restart, Wi-Fi connected since, datalog first and last record, uploader last post) | from 2020-01-01 to one day ahead of Home Assistant's clock |
+| Run time since restart | 0 to 315,360,000 seconds (10 years) |
+| Free memory | 0 to 1,000,000 bytes |
+| Line frequency | 0 to 100 Hz |
+| Cycle rate, channel rate | 0 to 100,000 |
+| Wi-Fi signal | -150 to -1 dBm |
+| Wi-Fi channel | 1 to 200 |
+| Datalog size | 0 to 1 TB |
+| Datalog record interval | 0 to 86,400 seconds (one day) |
+| Time zone offset | -14 to +14 hours |
+
+The datalog delay is the device clock minus the last History record, so the time limits bound it; a record newer than the clock counts as no delay.
+
+**How it is tested.** `tests/test_device_status.py`: each limit at its edge and just outside, garbage in every number at startup (all entities still created) and after it, values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values and attributes once enabled, an uploader that appears in a later answer, and the retired entities being deleted on start while everything else is kept. `tests/test_diagnostics.py`: the `device_settings` section, without the address, network name or MAC address. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.
