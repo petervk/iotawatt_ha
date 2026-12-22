@@ -2,10 +2,12 @@
 
 from collections.abc import Mapping
 import logging
+import socket
 from typing import Any, cast, override
 
 from iotawattpy.iotawatt import Iotawatt
 import probatio
+from yarl import URL
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
@@ -48,6 +50,15 @@ async def read_device(
     return {}, getattr(iotawatt, "_macAddress", "").upper() or None
 
 
+def _host_name(host: str) -> str:
+    """Return a host without port or trailing dot, in lower case."""
+    try:
+        name = URL(f"http://{host}").host or host
+    except ValueError:
+        name = host
+    return name.rstrip(".").lower()
+
+
 async def validate_input(hass: HomeAssistant, data: dict[str, str]) -> dict[str, str]:
     """Validate the user input allows us to connect."""
     errors, _ = await read_device(hass, data)
@@ -85,7 +96,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         errors, mac = await read_device(self.hass, user_input)
         if not errors:
             await self._async_use_device_id(mac)
-            return self._async_add_device(user_input)
+            return await self._async_add_device(user_input)
 
         if errors == {"base": "invalid_auth"}:
             self._data.update(user_input)
@@ -119,27 +130,67 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         mac = discovery_info.macaddress.upper()
         await self.async_set_unique_id(mac)
         self._abort_if_unique_id_configured(updates={CONF_HOST: discovery_info.ip})
-        return await self._async_start_discovery(discovery_info.ip, mac)
+        return await self._async_start_discovery(discovery_info.ip, mac, set())
 
     async def async_step_zeroconf(
         self, discovery_info: ZeroconfServiceInfo
     ) -> ConfigFlowResult:
         """Handle the device's mDNS announcement (it carries no MAC address)."""
-        return await self._async_start_discovery(discovery_info.host, None)
+        name = _host_name(discovery_info.hostname)
+        return await self._async_start_discovery(discovery_info.host, None, {name})
 
     async def _async_start_discovery(
-        self, host: str, mac: str | None
+        self, host: str, mac: str | None, names: set[str]
     ) -> ConfigFlowResult:
         """Check that a found device answers, then offer it."""
         self._discovered = True
         self._data = {CONF_HOST: host}
         errors, read_mac = await read_device(self.hass, self._data)
-        if errors == {"base": "cannot_connect"}:
-            return self.async_abort(reason="cannot_connect")
-        if not errors:
+        if errors == {"base": "invalid_auth"}:
+            # Fork change: without the login the device may hide its MAC, so
+            # recognise it by address instead (docs/fixes.md).
+            if await self._async_is_configured_at({host, *names}, mac):
+                return self.async_abort(reason="already_configured")
+            # No await from here to the form, so two announcements can't both pass.
+            if not mac and self._async_cards_for({host}):
+                return self.async_abort(reason="already_in_progress")
+        elif errors:
+            return self.async_abort(reason=errors["base"])
+        else:
             await self._async_use_device_id(mac or read_mac, raise_on_progress=True)
         self.context["title_placeholders"] = {"host": host}
         return await self.async_step_discovery_confirm()
+
+    async def _async_is_configured_at(self, found: set[str], mac: str | None) -> bool:
+        """Return whether an entry points at a found device.
+
+        An entry known to be for a different MAC does not count.
+        """
+        for entry in self._async_current_entries(include_ignore=False):
+            if mac and entry.unique_id and entry.unique_id != mac:
+                continue
+            if found & await self._async_addresses(entry.data[CONF_HOST]):
+                return True
+        return False
+
+    async def _async_addresses(self, host: str) -> set[str]:
+        """Return a typed host as a name, plus the IP addresses it resolves to."""
+        name = _host_name(host)
+        try:
+            results = await self.hass.async_add_executor_job(
+                socket.getaddrinfo, name, None
+            )
+        except OSError:
+            return {name}
+        return {name, *(str(result[4][0]) for result in results)}
+
+    def _async_cards_for(self, addresses: set[str]) -> list[str]:
+        """Return the IDs of other flows offering a device at these addresses."""
+        return [
+            flow["flow_id"]
+            for flow in self._async_in_progress()
+            if flow["context"].get("title_placeholders", {}).get("host") in addresses
+        ]
 
     async def async_step_discovery_confirm(
         self, user_input: dict[str, Any] | None = None
@@ -155,7 +206,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_auth()
         if errors:
             return self.async_abort(reason="cannot_connect")
-        return self._async_add_device(self._data)
+        return await self._async_add_device(self._data)
 
     async def async_step_auth(
         self, user_input: dict[str, Any] | None = None
@@ -187,18 +238,20 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             )
 
         await self._async_use_device_id(mac)
-        return self._async_add_device(data)
+        return await self._async_add_device(data)
 
-    def _async_add_device(self, data: dict[str, Any]) -> ConfigFlowResult:
+    async def _async_add_device(self, data: dict[str, Any]) -> ConfigFlowResult:
         """Create the entry and close other cards waiting for the same address.
 
         Home Assistant closes other flows with the same unique ID itself. A card
-        from mDNS for a device with a password has no MAC yet, so match its host.
+        from mDNS for a device with a password has no MAC yet, so match its address,
+        also when the device is added by name.
         """
-        for flow in self._async_in_progress():
-            placeholders = flow["context"].get("title_placeholders", {})
-            if placeholders.get("host") == data[CONF_HOST]:
-                self.hass.config_entries.flow.async_abort(flow["flow_id"])
+        if self._async_in_progress():
+            host = data[CONF_HOST]
+            addresses = {host, *await self._async_addresses(host)}
+            for flow_id in self._async_cards_for(addresses):
+                self.hass.config_entries.flow.async_abort(flow_id)
         return self.async_create_entry(title=data[CONF_HOST], data=data)
 
     async def async_step_reconfigure(
