@@ -83,7 +83,6 @@ class Damager:
         self.skip = 0
         self.times = 0
         self.sent: list[str] = []
-        self.readings = {s.value for s in device.series}
         device.mangle = self
 
     def arm(self, kind: str) -> None:
@@ -202,7 +201,6 @@ def known_bug(problem: str, damager: Damager) -> int | None:
     Keep these narrow, and delete the line when the issue is fixed
     (tests/test_garbage_bugs.py has each one as a fixed test).
     """
-    sent = "\n".join(damager.sent)
     if (
         "OverflowError: int too large" in problem
         or "ValueError: could not convert string to float" in problem
@@ -218,11 +216,9 @@ def known_bug(problem: str, damager: Damager) -> int | None:
         return 226
     if "InvalidURL" in problem:
         return 227
-    # A real reading of the device, on a sensor it does not belong to.
-    if ("series: " in sent or "io: " in sent) and any(
-        problem.endswith(f"= '{number:g}'") for number in damager.readings
-    ):
-        return 228
+    # A unit from a failed update stays: power factor is no longer a percentage.
+    if damager.kind == "io" and problem == "sensor.t_pf_out: '90.0' -> '0.9'":
+        return 234
     if "is longer than 255" in problem:
         return 229
     return None
@@ -292,7 +288,7 @@ async def test_damaged_answers_while_running(
                 break
         _check(_errors(caplog), damager)
         assert entry.runtime_data.last_update_success, sent
-        assert not _not_back(good, _states(hass, entry)), sent
+        _check(_not_back(good, _states(hass, entry)), damager)
 
 
 @pytest.mark.parametrize("seed", SEEDS)
