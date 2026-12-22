@@ -21,7 +21,7 @@
           "password": "Password",
           "username": "Username"
         },
-        "description": "The IoTawatt device requires authentication. Please enter the username and password and select the Submit button.",
+        "description": "The IoTaWatt device requires authentication. Please enter the username and password.",
         "data_description": {
           "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
           "password": "The password for that user name."
@@ -55,6 +55,10 @@
         "data": {
           "username": "Username",
           "password": "Password"
+        },
+        "data_description": {
+          "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
+          "password": "The password for that user name."
         }
       },
       "user": {
@@ -83,6 +87,12 @@
     },
     "restart_unsupported": {
       "message": "This library version cannot restart the device. Update the IoTaWatt library (ha-iotawattpy)."
+    },
+    "auth_failed": {
+      "message": "The IoTaWatt rejected the username or password"
+    },
+    "status_failed": {
+      "message": "Status request failed: {error}"
     },
     "update_unreachable": {
       "message": "The IoTaWatt does not answer"
