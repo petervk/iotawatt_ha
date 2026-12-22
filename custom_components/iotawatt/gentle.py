@@ -26,7 +26,9 @@ answering that status request. This module:
   asked for. A short or long row would otherwise put values on the wrong
   sensors, or fail with an unexpected error. Such an answer, or an error
   message in place of rows, makes the update fail like a dropped connection
-  (and the coordinator tries once more).
+  (and the coordinator tries once more);
+* treats a Wi-Fi status of the wrong shape, and a name that cannot be put in a
+  query address, the same way.
 
 THE TWO NUMBERS BELOW ARE GUESSES. They were not measured on a device.
 """
@@ -180,10 +182,22 @@ class GentleMixin(_Base):
                     await asyncio.sleep(wait)
                 try:
                     return await original_get(*get_args, **get_kwargs)
+                except httpx2.InvalidURL as err:
+                    # A garbled name from the device ends up in the address.
+                    raise GarbledAnswerError(
+                        f"IoTaWatt sent a name that cannot be queried: {err}"
+                    ) from err
                 finally:
                     self._gentle_last_request = time.monotonic()
 
         connection.get = paced_get
+
+    async def connect(self) -> bool:
+        """Connect; a Wi-Fi status of the wrong shape is a garbled answer."""
+        try:
+            return await super().connect()
+        except (AttributeError, TypeError) as err:
+            raise GarbledAnswerError("IoTaWatt Wi-Fi status could not be read") from err
 
     def expire_lists(self) -> None:
         """Read both lists again at the next update (call after a failure)."""

@@ -201,23 +201,6 @@ def known_bug(problem: str, damager: Damager) -> int | None:
     Keep these narrow, and delete the line when the issue is fixed
     (tests/test_garbage_bugs.py has each one as a fixed test).
     """
-    if (
-        "OverflowError: int too large" in problem
-        or "ValueError: could not convert string to float" in problem
-        or "it has the non-numeric value" in problem
-        or problem.endswith(("= 'True'", "= 'False'"))
-    ):
-        return 225
-    if (
-        damager.kind == "wifi"
-        and problem.startswith("Unexpected error fetching")
-        and ("[TypeError" in problem or "[AttributeError" in problem)
-    ):
-        return 226
-    if "InvalidURL" in problem:
-        return 227
-    if "is longer than 255" in problem:
-        return 229
     return None
 
 

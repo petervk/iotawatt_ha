@@ -1,9 +1,9 @@
 """Damaged answers that the random test found the integration mishandles.
 
 Each test is one damaged answer, sent to the real integration and library
-running against ``tests/fake_iotawatt``. A marked test is expected to fail until
-the issue it names is fixed; then remove the mark, and the matching line in
-``known_bug`` in ``test_random_garbage.py``.
+running against ``tests/fake_iotawatt``. For a newly found bug, mark its test
+``xfail(strict=True)`` with the issue number and add a matching line to
+``known_bug`` in ``test_random_garbage.py``; the fix removes both.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.iotawatt import coordinator, gentle
 from custom_components.iotawatt.const import DOMAIN
 from custom_components.iotawatt.sensor import IotaWattSensor
+from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 
@@ -56,7 +57,6 @@ def _unexpected(caplog: pytest.LogCaptureFixture) -> list[str]:
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="readings that are not numbers, #225")
 @pytest.mark.parametrize("value", [True, False, "0.5"], ids=["true", "false", "text"])
 async def test_a_reading_that_is_not_a_number_is_not_shown(
     hass: HomeAssistant, fake_iotawatt: FakeIotawatt, value: object
@@ -71,7 +71,6 @@ async def test_a_reading_that_is_not_a_number_is_not_shown(
     assert hass.states.get("sensor.t_heat_pump").state == "unknown"
 
 
-@pytest.mark.xfail(strict=True, reason="readings that are not numbers, #225")
 async def test_a_huge_whole_number_is_not_shown(
     hass: HomeAssistant, fake_iotawatt: FakeIotawatt
 ) -> None:
@@ -85,7 +84,6 @@ async def test_a_huge_whole_number_is_not_shown(
     assert hass.states.get("sensor.t_heat_pump").state == "unknown"
 
 
-@pytest.mark.xfail(strict=True, reason="Wi-Fi answer of the wrong shape, #226")
 @pytest.mark.parametrize(
     "body",
     ["null", '{"wifi":[]}', '{"wifi":{"mac":2}}'],
@@ -105,7 +103,6 @@ async def test_a_garbled_wifi_answer_is_not_an_unexpected_error(
     assert not _unexpected(caplog)
 
 
-@pytest.mark.xfail(strict=True, reason="unprintable series name, #227")
 async def test_an_unprintable_series_name_is_not_an_unexpected_error(
     hass: HomeAssistant,
     fake_iotawatt: FakeIotawatt,
@@ -150,7 +147,6 @@ async def test_a_series_list_with_an_entry_missing_shows_no_power_as_voltage(
     assert hass.states.get("sensor.t_voltage").state == "117.9"
 
 
-@pytest.mark.xfail(strict=True, reason="text too long for a state, #229")
 async def test_a_very_long_network_name_is_not_an_error(
     hass: HomeAssistant,
     fake_iotawatt: FakeIotawatt,
@@ -192,3 +188,23 @@ async def test_a_unit_from_a_failed_update_does_not_stick(
             await hass.async_block_till_done()
 
     assert hass.states.get("sensor.t_pf_out").state == "90.0"
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["null", '{"wifi":{"mac":2}}'],
+    ids=["null", "number-mac"],
+)
+async def test_a_garbled_wifi_answer_in_the_setup_form_cannot_connect(
+    hass: HomeAssistant, fake_iotawatt: FakeIotawatt, body: str
+) -> None:
+    """The form says it could not connect, not that something unknown failed."""
+    _answer(fake_iotawatt, "wifi", body)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_USER},
+        data={CONF_HOST: fake_iotawatt.host},
+    )
+
+    assert result["errors"] == {"base": "cannot_connect"}

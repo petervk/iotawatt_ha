@@ -70,6 +70,10 @@ def test_plausible_readings_are_kept(unit: str, value: float | None) -> None:
         ("Watts", float("nan")),
         ("Watts", float("inf")),
         ("Watts", "garbage"),
+        ("Watts", "0.5"),
+        ("Watts", True),
+        ("PF", False),
+        ("Watts", 10**400),
     ],
 )
 def test_impossible_readings_are_rejected(unit: str, value: object) -> None:

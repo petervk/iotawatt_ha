@@ -43,7 +43,9 @@ async def read_device(
     )
     try:
         is_connected = await iotawatt.connect()
-    except CONNECTION_ERRORS:
+    # Fork change: the library raises the last two for a garbled Wi-Fi status
+    # (docs/fixes.md).
+    except (*CONNECTION_ERRORS, AttributeError, TypeError):
         return {"base": "cannot_connect"}, None
     except Exception:
         _LOGGER.exception("Unexpected exception")

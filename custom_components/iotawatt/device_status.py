@@ -24,6 +24,7 @@ import logging
 import time
 from typing import Any, override
 
+from homeassistant.const import MAX_LENGTH_STATE_STATE
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
@@ -153,6 +154,12 @@ def _text(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+def _state_text(value: Any) -> str | None:
+    """Return value if it is a text short enough to be a state, else None."""
+    text = _text(value)
+    return text if text and len(text) <= MAX_LENGTH_STATE_STATE else None
+
+
 def _parse_datalogs(logs: Any) -> tuple[DataLog, ...]:
     """Read the ``datalogs`` list; entries that are not objects are skipped."""
     if not isinstance(logs, list):
@@ -201,8 +208,6 @@ def parse_status(payload: Any) -> DeviceStatus:
     mac = wifi.get("mac")
     firmware = stats.get("version")
     low_battery = stats.get("lowbat")
-    ssid = wifi.get("SSID")
-    ip_address = wifi.get("IP")
     now = _epoch(stats.get("currenttime"))
 
     datalogs = _parse_datalogs(logs)
@@ -223,7 +228,7 @@ def parse_status(payload: Any) -> DeviceStatus:
     return DeviceStatus(
         mac=mac.replace(":", "").upper() if isinstance(mac, str) else None,
         current_time=now,
-        firmware=_text(firmware),
+        firmware=_state_text(firmware),
         start_time=_epoch(stats.get("starttime")),
         run_seconds=_whole(stats.get("runseconds"), 0, MAX_RUN_SECONDS),
         free_memory=_whole(stats.get("stack"), 0, MAX_FREE_MEMORY),
@@ -231,15 +236,15 @@ def parse_status(payload: Any) -> DeviceStatus:
         low_battery=low_battery if isinstance(low_battery, bool) else None,
         rssi=_whole(wifi.get("RSSI"), MIN_RSSI, MAX_RSSI),
         datalog_delay=delay,
-        ssid=ssid if isinstance(ssid, str) and ssid else None,
-        ip_address=ip_address if isinstance(ip_address, str) and ip_address else None,
+        ssid=_state_text(wifi.get("SSID")),
+        ip_address=_state_text(wifi.get("IP")),
         wifi_channel=_whole(wifi.get("channel"), MIN_WIFI_CHANNEL, MAX_WIFI_CHANNEL),
         wifi_connected=_epoch(wifi.get("connecttime")),
         cycle_rate=_ranged(stats.get("cyclerate"), 0, MAX_SAMPLE_RATE),
         channel_rate=_ranged(stats.get("chanrate"), 0, MAX_SAMPLE_RATE),
         datalogs=datalogs,
         uploaders=_parse_uploaders(payload.get("uploaders")),
-        update_class=_text(device.get("update")),
+        update_class=_state_text(device.get("update")),
         timezone_offset=timediff / 60 if timediff is not None else None,
         dst_allowed=_bool(device.get("allowdst")),
         admin_password_set=_bool(passwords.get("admin")),

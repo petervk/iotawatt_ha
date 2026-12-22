@@ -76,12 +76,15 @@ def is_plausible(unit: str, value: float | None) -> bool:
 
     ``None`` is returned as plausible: it means "no value" and is handled by
     the caller as before. Units without a limit are always plausible.
+    Anything that is not a number is rejected, true, false and texts included.
     """
     if value is None:
         return True
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
     try:
         number = float(value)
-    except TypeError, ValueError:
+    except OverflowError:  # a whole number too large to be a float
         return False
     if not math.isfinite(number):
         return False
