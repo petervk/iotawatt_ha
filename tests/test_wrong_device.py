@@ -49,9 +49,7 @@ def _entities(hass: HomeAssistant, entry: MockConfigEntry) -> list[er.RegistryEn
 
 
 @pytest.mark.expect_log
-async def test_setup_refuses_another_device(
-    hass: HomeAssistant, fake_iotawatt
-) -> None:
+async def test_setup_refuses_another_device(hass: HomeAssistant, fake_iotawatt) -> None:
     """Nothing is created or renamed for a different device; setup retries."""
     entry = MockConfigEntry(
         domain=DOMAIN,

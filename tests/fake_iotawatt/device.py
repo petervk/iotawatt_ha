@@ -382,7 +382,7 @@ class FakeIotawatt:
                 "IP": "192.0.2.10",
                 "channel": 6,
                 "RSSI": -60,
-                "mac": MAC,
+                "mac": self.mac,
             }
         if "passwords" in params:
             root["passwords"] = {

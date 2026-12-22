@@ -21,6 +21,7 @@ from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS, DOMAIN
 from .gentle import build_api
 from .missing import MissingSensorTracker
+from .unique_id import is_other_device
 from .unit_change import stale_energy_keys
 
 try:
@@ -153,6 +154,15 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 # Fork change: ask the user for the new password (see
                 # docs/fixes.md). Core raises UpdateFailed and keeps failing.
                 raise auth_error()
+
+            # Fork change: another IoTaWatt may have taken over the address
+            # (see docs/fixes.md). Stop before reading anything from it.
+            if is_other_device(
+                self.config_entry.unique_id, getattr(api, "_macAddress", None)
+            ):
+                raise UpdateFailed(
+                    translation_domain=DOMAIN, translation_key="wrong_device"
+                )
 
             # Fork change: connect() just read the MAC address, so tell the
             # library not to read it again at the first update (see
