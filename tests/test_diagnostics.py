@@ -12,6 +12,8 @@ from custom_components.iotawatt.const import DOMAIN
 from custom_components.iotawatt.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.core import HomeAssistant
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 
 
@@ -118,6 +120,7 @@ async def test_diagnostics_without_status_have_no_settings(
     assert result["device_settings"] is None
 
 
+@EXPECT_UNREACHABLE
 async def test_diagnostics_show_device_health_and_errors(
     hass: HomeAssistant, freezer
 ) -> None:

@@ -336,6 +336,7 @@ async def test_card_is_closed_when_the_device_is_added_by_name(hass: HomeAssista
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
 
 
+@pytest.mark.expect_log("^Unexpected exception$")
 @pytest.mark.parametrize(
     ("source", "info"), [(SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)]
 )

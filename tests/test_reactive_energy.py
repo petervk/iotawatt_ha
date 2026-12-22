@@ -205,6 +205,7 @@ async def test_statistics_already_in_varh_capitals_are_untouched(
     await _assert_history_kept_without_notice(hass)
 
 
+@pytest.mark.expect_log("Could not check the statistics of the VARh sensors")
 async def test_a_failed_lookup_does_not_stop_setup(
     recorder_mock,
     hass: HomeAssistant,

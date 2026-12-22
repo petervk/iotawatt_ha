@@ -22,6 +22,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 NOW = 1_796_837_959
 
@@ -179,6 +181,7 @@ async def test_sensors_report_device_status(hass: HomeAssistant) -> None:
     assert power.device_id == device.id
 
 
+@EXPECT_UNREACHABLE
 async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -> None:
     """One small request per interval, and none while the power poll fails."""
     connection = _Connection()
@@ -199,6 +202,7 @@ async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -
     assert len(connection.urls) == 2
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_failed_status_read_is_translated(hass: HomeAssistant) -> None:
     """A failed status read gives a translated error that keeps the cause."""
     connection = _Connection()
@@ -210,6 +214,7 @@ async def test_failed_status_read_is_translated(hass: HomeAssistant) -> None:
     assert str(error) == "Status request failed: ConnectTimeout('timed out')"
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_failed_status_does_not_stop_setup(hass: HomeAssistant) -> None:
     """If the status read fails, power sensors still load; no status entities."""
     connection = _Connection()
@@ -287,6 +292,7 @@ async def test_wifi_details_are_reported(hass: HomeAssistant) -> None:
     )
 
 
+@EXPECT_UNREACHABLE
 async def test_connection_sensor_follows_the_power_poll(
     hass: HomeAssistant, freezer
 ) -> None:
@@ -312,6 +318,7 @@ async def test_connection_sensor_follows_the_power_poll(
     assert hass.states.get(entity_id).state == "on"
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_connection_sensor_exists_without_status(hass: HomeAssistant) -> None:
     """A failed status read still leaves the connection sensor."""
     connection = _Connection()

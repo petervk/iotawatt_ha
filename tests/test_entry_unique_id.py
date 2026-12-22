@@ -16,6 +16,11 @@ from homeassistant.config_entries import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
+# The second entry for one device is refused on purpose (#207).
+_REFUSED = pytest.mark.expect_log(
+    r'Error setting up entry twin\.local for iotawatt: "twin\.local" is the same'
+)
+
 # Fake addresses: host name -> the MAC address that device reports ("" = none).
 DEVICES = {"old.local": "AABBCCDDEE01", "twin.local": "AABBCCDDEE01", "none.local": ""}
 
@@ -119,6 +124,7 @@ async def _two_old_entries(
     return by_id[0], by_id[1]
 
 
+@_REFUSED
 async def test_second_old_entry_for_one_device_is_stopped_with_a_repair(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -141,6 +147,7 @@ async def test_second_old_entry_for_one_device_is_stopped_with_a_repair(
     }
 
 
+@_REFUSED
 @pytest.mark.parametrize("remove_loaded", [True, False])
 async def test_removing_either_duplicate_clears_the_repair(
     hass: HomeAssistant, remove_loaded: bool

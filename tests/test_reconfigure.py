@@ -426,6 +426,7 @@ async def test_entry_without_unique_id_refuses_a_device_already_set_up(
     assert entry.unique_id is None
 
 
+@pytest.mark.expect_log(r"Not setting the unique ID of iotawatt-new\.local")
 async def test_ignored_discovery_does_not_block_an_old_entry(
     hass: HomeAssistant, network: _Network
 ) -> None:

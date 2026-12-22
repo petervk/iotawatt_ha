@@ -31,6 +31,15 @@ from homeassistant.util import dt as dt_util
 from .fake_iotawatt import FakeIotawatt
 from .fake_iotawatt.damage import damage
 from .fake_iotawatt.device import Series
+from .log_check import EXPECT_UNREACHABLE
+
+# What damaged answers are expected to log: rejected readings, failed status
+# reads and, on Home Assistant 2026.11, an unreachable device.
+_REJECTED = pytest.mark.expect_log(
+    r"Ignoring impossible (Watts|WattHours|Amps|PF) reading .+ from IoTaWatt sensor",
+    r"Ignoring impossible reset time .+ from IoTaWatt sensor",
+    r"Status request failed: (JSONDecodeError|UnicodeDecodeError|ValueError)\(",
+)
 
 SEEDS = range(int(os.environ.get("IOTAWATT_FUZZ_SEEDS", "20")))
 # Damaged answers in one test.
@@ -249,6 +258,8 @@ async def device(socket_enabled, seed: int):
     await fake.stop()
 
 
+@_REJECTED
+@EXPECT_UNREACHABLE
 @pytest.mark.parametrize("seed", SEEDS)
 async def test_damaged_answers_while_running(
     hass: HomeAssistant,
@@ -288,6 +299,8 @@ async def test_damaged_answers_while_running(
         _check(_not_back(good, _states(hass, entry)), damager)
 
 
+@_REJECTED
+@EXPECT_UNREACHABLE
 @pytest.mark.parametrize("seed", SEEDS)
 async def test_damaged_answers_during_setup(
     hass: HomeAssistant,

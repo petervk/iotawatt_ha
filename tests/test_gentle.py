@@ -245,6 +245,9 @@ def test_a_library_without_the_methods_is_used_unchanged() -> None:
     assert type(build_api(OldApi)) is OldApi
 
 
+@pytest.mark.expect_log(
+    r"Ignoring impossible reset time .* from IoTaWatt sensor (heat_pump|solar)\.wh;"
+)
 async def test_coordinator_retries_a_garbled_answer_with_fresh_lists(
     hass: HomeAssistant,
 ) -> None:

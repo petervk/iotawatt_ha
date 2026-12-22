@@ -103,6 +103,7 @@ async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
+@pytest.mark.expect_log(r"Authentication failed while fetching iotawatt\.local data")
 async def test_password_changed_while_running_asks_for_it(
     hass: HomeAssistant, device: _Device
 ) -> None:
@@ -136,6 +137,7 @@ async def test_one_stray_rejection_does_not_ask(
     assert not _reauth_flows(hass)
 
 
+@pytest.mark.expect_log("for iotawatt integration could not authenticate")
 async def test_password_changed_before_startup_asks_for_it(
     hass: HomeAssistant, device: _Device
 ) -> None:
@@ -149,6 +151,7 @@ async def test_password_changed_before_startup_asks_for_it(
     assert len(_reauth_flows(hass)) == 1
 
 
+@pytest.mark.expect_log("for iotawatt integration could not authenticate")
 async def test_rejected_password_at_startup_is_explained(
     hass: HomeAssistant, device: _Device
 ) -> None:
@@ -162,6 +165,7 @@ async def test_rejected_password_at_startup_is_explained(
     assert entry.reason == "The IoTaWatt rejected the username or password"
 
 
+@pytest.mark.expect_log(r"Authentication failed while fetching iotawatt\.local data")
 @pytest.mark.parametrize("connect_still_works", [False, True])
 async def test_rejected_password_while_running_is_translated(
     hass: HomeAssistant, device: _Device, connect_still_works: bool
@@ -182,6 +186,7 @@ async def test_rejected_password_while_running_is_translated(
     assert str(error) == "The IoTaWatt rejected the username or password"
 
 
+@pytest.mark.expect_log("for iotawatt integration could not authenticate")
 async def test_reauth_flow_saves_the_new_password(
     hass: HomeAssistant, device: _Device
 ) -> None:

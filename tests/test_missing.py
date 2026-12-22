@@ -27,6 +27,9 @@ def _sensors() -> dict[str, Sensor]:
     }
 
 
+@pytest.mark.expect_log(
+    r"IoTaWatt sensor output_grid \(grid\) (is|was) missing from the device"
+)
 def test_tracker_holds_then_lets_go() -> None:
     """A missing sensor is kept for a limited number of polls, then dropped."""
     tracker = MissingSensorTracker()
@@ -44,6 +47,7 @@ def test_tracker_holds_then_lets_go() -> None:
     assert not tracker.is_missing("output_grid")
 
 
+@pytest.mark.expect_log(r"IoTaWatt sensor output_grid \(grid\) is missing")
 def test_tracker_resets_when_the_sensor_returns() -> None:
     """Coming back clears the count; a later gap starts from zero."""
     tracker = MissingSensorTracker()
@@ -110,7 +114,20 @@ async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-@pytest.mark.parametrize("poll_fails", [False, True])
+@pytest.mark.parametrize(
+    "poll_fails",
+    [
+        pytest.param(
+            False,
+            marks=pytest.mark.expect_log(
+                r"IoTaWatt sensor (input_3|output_grid) \S+ is missing"
+            ),
+        ),
+        pytest.param(
+            True, marks=pytest.mark.expect_log("Unexpected error fetching Mock Title")
+        ),
+    ],
+)
 async def test_one_incomplete_answer_does_not_delete_entities(
     hass: HomeAssistant, poll_fails: bool
 ) -> None:
@@ -141,6 +158,9 @@ async def test_one_incomplete_answer_does_not_delete_entities(
         assert hass.states.get(output_entity).state == "5.0"
 
 
+@pytest.mark.expect_log(
+    r"IoTaWatt sensor output_grid \(grid\) (is|was) missing from the device"
+)
 async def test_a_sensor_that_stays_away_is_removed_and_can_return(
     hass: HomeAssistant,
 ) -> None:
