@@ -24,6 +24,7 @@ removed, are planned as a follow-up (issue #107).
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import hashlib
@@ -100,6 +101,8 @@ class FakeIotawatt:
     paths: list[str] = field(default_factory=list)  # path and query of each
     restarts: int = 0
     recorded_status: dict[str, Any] | None = None  # a recorded wide /status answer
+    # Changes the body of a good answer before it is sent: (kind, body) -> body.
+    mangle: Callable[[str, bytes], bytes] | None = None
     _faults: list[_Injected] = field(default_factory=list)
     _runner: web.AppRunner | None = None
     _port: int = 0
@@ -209,6 +212,20 @@ class FakeIotawatt:
         return None
 
     async def _handle(self, request: web.Request) -> web.StreamResponse:
+        response = await self._answer(request)
+        if (
+            self.mangle is not None
+            and isinstance(response, web.Response)
+            and response.status == 200
+            and response.content_type == "application/json"
+        ):
+            parts = urlsplit(str(request.rel_url))
+            params = parse_qs(parts.query, keep_blank_values=True)
+            assert isinstance(response.body, bytes)
+            response.body = self.mangle(self.kind_of(parts.path, params), response.body)
+        return response
+
+    async def _answer(self, request: web.Request) -> web.StreamResponse:
         parts = urlsplit(str(request.rel_url))
         params = parse_qs(parts.query, keep_blank_values=True)
         kind = self.kind_of(parts.path, params)
