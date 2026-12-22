@@ -2,13 +2,15 @@
 
 Home Assistant's ``common-modules`` rule asks for one base entity that holds
 what all entities have in common: the coordinator link, ``has_entity_name`` and
-the device they belong to. The device is found by the IoTaWatt's MAC address.
+the device they belong to. The device is found by the IoTaWatt's MAC address,
+and its page links to the IoTaWatt's own web page at the stored host.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.const import CONF_HOST
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
@@ -44,4 +46,6 @@ class IotawattEntity[CoordinatorT: DataUpdateCoordinator[Any]](
         }
         if sw_version is not None:
             info["sw_version"] = sw_version
+        if (entry := coordinator.config_entry) is not None:
+            info["configuration_url"] = f"http://{entry.data[CONF_HOST]}"
         self._attr_device_info = dr.DeviceInfo(**info)

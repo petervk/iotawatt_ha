@@ -8,8 +8,18 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import (
+    SOURCE_IGNORE,
+    ConfigEntryDisabler,
+    ConfigEntryState,
+)
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+
+# The second entry for one device is refused on purpose (#207).
+_REFUSED = pytest.mark.expect_log(
+    r'Error setting up entry twin\.local for iotawatt: "twin\.local" is the same'
+)
 
 # Fake addresses: host name -> the MAC address that device reports ("" = none).
 DEVICES = {"old.local": "AABBCCDDEE01", "twin.local": "AABBCCDDEE01", "none.local": ""}
@@ -91,18 +101,96 @@ async def test_device_without_mac_still_loads(hass: HomeAssistant) -> None:
     assert entry.unique_id is None
 
 
-async def test_two_old_entries_for_one_device_both_load(hass: HomeAssistant) -> None:
-    """Only one entry can hold the MAC; the other still loads, without one."""
+def _issues(hass: HomeAssistant) -> list[ir.IssueEntry]:
+    """The integration's open repair issues."""
+    registry = ir.async_get(hass)
+    return [i for i in registry.issues.values() if i.domain == DOMAIN]
+
+
+def _entities(hass: HomeAssistant, entry: MockConfigEntry) -> list[er.RegistryEntry]:
+    return er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+
+
+async def _two_old_entries(
+    hass: HomeAssistant,
+) -> tuple[MockConfigEntry, MockConfigEntry]:
+    """Set up two old entries for one device; return the loaded and the refused."""
     first = _old_entry(hass, "old.local")
     second = _old_entry(hass, "twin.local")
-
     # Setting up the domain loads every entry of it.
     await hass.config_entries.async_setup(first.entry_id)
     await hass.async_block_till_done()
+    by_id = sorted((first, second), key=lambda e: str(e.unique_id))
+    return by_id[0], by_id[1]
 
-    assert first.state is ConfigEntryState.LOADED
-    assert second.state is ConfigEntryState.LOADED
-    assert sorted(str(e.unique_id) for e in (first, second)) == [
-        "AABBCCDDEE01",
-        "None",
-    ]
+
+@_REFUSED
+async def test_second_old_entry_for_one_device_is_stopped_with_a_repair(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The second entry does not run; a repair notice names both (#207)."""
+    loaded, refused = await _two_old_entries(hass)
+
+    assert loaded.state is ConfigEntryState.LOADED
+    assert loaded.unique_id == "AABBCCDDEE01"
+    assert refused.state is ConfigEntryState.SETUP_ERROR
+    assert refused.unique_id is None
+    assert _entities(hass, loaded)
+    assert _entities(hass, refused) == []
+    assert "does not generate unique IDs" not in caplog.text
+
+    (issue,) = _issues(hass)
+    assert issue.translation_key == "duplicate_entry"
+    assert issue.translation_placeholders == {
+        "duplicate": refused.title,
+        "other": loaded.title,
+    }
+
+
+@_REFUSED
+@pytest.mark.parametrize("remove_loaded", [True, False])
+async def test_removing_either_duplicate_clears_the_repair(
+    hass: HomeAssistant, remove_loaded: bool
+) -> None:
+    """Whichever entry is removed, the other one runs and the notice goes."""
+    loaded, refused = await _two_old_entries(hass)
+    removed, kept = (loaded, refused) if remove_loaded else (refused, loaded)
+
+    await hass.config_entries.async_remove(removed.entry_id)
+    await hass.async_block_till_done()
+
+    assert _issues(hass) == []
+    assert kept.state is ConfigEntryState.LOADED
+    assert kept.unique_id == "AABBCCDDEE01"
+    assert _entities(hass, kept)
+
+
+async def test_old_entry_loads_when_the_other_is_disabled(hass: HomeAssistant) -> None:
+    """A disabled entry does not stop the other one."""
+    MockConfigEntry(
+        domain=DOMAIN,
+        data={"host": "old.local"},
+        unique_id="AABBCCDDEE01",
+        disabled_by=ConfigEntryDisabler.USER,
+    ).add_to_hass(hass)
+    entry = _old_entry(hass, "twin.local")
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _issues(hass) == []
+
+
+async def test_old_entry_loads_beside_an_ignored_one(hass: HomeAssistant) -> None:
+    """An ignored discovery card holds the MAC but is not a second entry."""
+    MockConfigEntry(
+        domain=DOMAIN, data={}, unique_id="AABBCCDDEE01", source=SOURCE_IGNORE
+    ).add_to_hass(hass)
+    entry = _old_entry(hass, "twin.local")
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert _issues(hass) == []

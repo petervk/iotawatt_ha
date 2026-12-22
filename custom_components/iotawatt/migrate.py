@@ -17,8 +17,8 @@ and this one does not (lifetime, live, device status) are left alone.
 
 Entries made before the setup flow set a unique ID have none. On setup they are
 given the device's MAC address, as new entries are (docs/fixes.md). If another
-entry already has that MAC (two old entries for one device), this one is left
-without, so both keep loading.
+entry already has that MAC, this one is left without. ``duplicate.py`` has by
+then stopped it, unless the other entry is ignored or disabled.
 
 The migration is safe to run on every start: it only rewrites registry entries
 whose unique ID still has an old format, and it never deletes anything.
@@ -102,9 +102,9 @@ def async_set_entry_unique_id(
         for other in hass.config_entries.async_entries(DOMAIN)
         if other.entry_id != entry.entry_id
     ):
-        _LOGGER.warning(
-            "Not setting the unique ID of %s: another entry already uses this "
-            "device's MAC address. Remove the duplicate entry",
+        _LOGGER.info(
+            "Not setting the unique ID of %s: an ignored or disabled entry uses "
+            "this device's MAC address",
             entry.title,
         )
         return

@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+from homeassistant.loader import async_get_dhcp
 
 MANIFEST = Path(__file__).parent.parent / "custom_components/iotawatt/manifest.json"
 MAC = "AABBCCDDEEFF"
@@ -81,7 +82,7 @@ def zeroconf(ip: str = HOST) -> ZeroconfServiceInfo:
 def test_manifest_lists_both_discovery_methods() -> None:
     """The manifest tells Home Assistant what to match."""
     manifest = json.loads(MANIFEST.read_text())
-    assert manifest["dhcp"] == [{"hostname": "iotawatt*"}]
+    assert manifest["dhcp"] == [{"hostname": "iotawatt*"}, {"registered_devices": True}]
     assert manifest["zeroconf"] == [{"type": "_http._tcp.local.", "name": "iotawatt*"}]
 
 
@@ -147,6 +148,29 @@ async def test_known_device_at_new_address_updates_the_host(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert entry.data == {"host": NEW_HOST, "username": "u"}
+
+
+async def test_renamed_device_gets_its_new_address(hass: HomeAssistant):
+    """Home Assistant follows a set-up device by MAC address, whatever its name (#201)."""
+    DEVICES[HOST] = DEVICES[NEW_HOST] = (MAC, None)
+    entry = MockConfigEntry(domain=DOMAIN, data={"host": HOST}, unique_id=MAC)
+    entry.add_to_hass(hass)
+
+    # What Home Assistant asks of the manifest before it watches registered MACs.
+    matchers = await async_get_dhcp(hass)
+    assert {"domain": DOMAIN, "registered_devices": True} in matchers
+
+    renamed = DhcpServiceInfo(
+        ip=NEW_HOST, hostname="powermeter", macaddress=MAC.lower()
+    )
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_DHCP}, data=renamed
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data == {"host": NEW_HOST}
 
 
 @pytest.mark.parametrize(
@@ -312,6 +336,7 @@ async def test_card_is_closed_when_the_device_is_added_by_name(hass: HomeAssista
     assert hass.config_entries.flow.async_progress_by_handler(DOMAIN) == []
 
 
+@pytest.mark.expect_log("^Unexpected exception$")
 @pytest.mark.parametrize(
     ("source", "info"), [(SOURCE_DHCP, dhcp), (SOURCE_ZEROCONF, zeroconf)]
 )

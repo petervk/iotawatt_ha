@@ -82,6 +82,7 @@ async def test_outputs_are_migrated(hass: HomeAssistant, fork: str) -> None:
     assert unique_id_of("sensor.grid_import") == f"{MAC}_Output_grid_import"
 
 
+@pytest.mark.expect_log(r"Not migrating sensor\.\w+: unique ID \S+ is already used")
 async def test_existing_fork_entity_is_not_overwritten(
     hass: HomeAssistant, caplog
 ) -> None:

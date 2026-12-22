@@ -2,10 +2,19 @@
 
 import pytest
 
+from .log_check import fail_on_unexpected_log  # noqa: F401
+
 
 @pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    """Allow the custom integration to load in tests."""
+def auto_enable_custom_integrations(
+    fail_on_unexpected_log,  # noqa: F811
+    enable_custom_integrations,
+):
+    """Allow the custom integration to load in tests.
+
+    The log check is asked for first, so it is set up before Home Assistant and
+    torn down after it, and also sees messages logged while shutting down.
+    """
     return
 
 

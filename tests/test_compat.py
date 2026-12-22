@@ -163,6 +163,7 @@ async def test_coordinator_with_current_library(
     }
 
 
+@pytest.mark.expect_log("An outdated IoTaWatt library")
 async def test_repair_issue_created_and_cleared(
     hass: HomeAssistant, monkeypatch
 ) -> None:

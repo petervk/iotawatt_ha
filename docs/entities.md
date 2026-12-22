@@ -2,7 +2,7 @@
 
 This page lists every entity the integration creates, what it shows, and what is on or off by default. It follows the headings Home Assistant asks of integration documentation (see [Documentation standard](#documentation-standard)), so nothing needs to be found out by installing it.
 
-Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies by the device's MAC address. The device page shows the firmware version once the status read (below) has worked.
+Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies by the device's MAC address. The device page shows the firmware version once the status read (below) has worked, and updates it when the IoTaWatt updates its firmware. Its **Visit** link opens the IoTaWatt's own web page at the address set in the integration.
 
 - [Supported devices](#supported-devices)
 - [Setting up](#setting-up)
@@ -12,6 +12,7 @@ Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies 
 - [Restart button](#restart-button)
 - [Unique IDs](#unique-ids)
 - [When an entity is unavailable or unknown](#when-an-entity-is-unavailable-or-unknown)
+- [Leftover sensors](#leftover-sensors)
 - [Use cases and examples](#use-cases-and-examples)
 - [Known limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
@@ -29,10 +30,10 @@ Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies 
 
 Add the integration under **Settings → Devices & services → Add integration → IoTaWatt**. Setup asks for up to three values:
 
-- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50` (no `http://`). Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
+- **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50`. A pasted `http://` address works too; `https://` and paths are refused. Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
 - **Username** and **Password**: asked only if the IoTaWatt has a login. Use the user name and password you set on the device's own web page. The *user* login is enough for the power and energy sensors; the optional Restart button needs the *admin* login. If the device has no login, Home Assistant does not ask for these two.
 
-Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [Data updates](#data-updates)). If the password changes later, Home Assistant asks for the new one.
+To change the host or login later, use **Reconfigure** in the entry's three-dot menu. Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [Data updates](#data-updates)). If the password changes later, Home Assistant asks for the new one.
 
 ## Data updates
 
@@ -41,7 +42,7 @@ The integration **polls** the device over the local network. Nothing is pushed.
 | What | How often | Request |
 | --- | --- | --- |
 | Power and energy sensors | every 30 seconds | the library's usual queries. Its lists of inputs and outputs are read every 10 minutes, not every 30 seconds. |
-| Diagnostic sensors | every 5 minutes | one `/status` request (a few hundred bytes to about 1 KB) |
+| Diagnostic sensors | every 5 minutes, and once after the power poll recovers from a failure (at least 2 minutes after the previous read) | one `/status` request (a few hundred bytes to about 1 KB) |
 
 - A failed power poll is retried once after 2 seconds. After 3 failed polls in a row the wait doubles, up to 2 minutes, and returns to 30 seconds after the first success.
 - The diagnostic read is skipped while the power poll is failing, and is never retried, so a struggling device is not asked for more.
@@ -52,9 +53,9 @@ Why it is built this way, and how each part is tested, is in [fixes.md](fixes.md
 
 ## Power and energy sensors (inputs and outputs)
 
-One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. These names are not translated, because they are the names you typed on the IoTaWatt; every other entity name (diagnostic sensors, the Restart button) is translated. The unit (and so the kind of sensor) comes from the IoTaWatt as well: the same input or output can produce several sensors if it is set up with several units.
+One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. These names are not translated, because they are the names you typed on the IoTaWatt; every other entity name (diagnostic sensors, the Restart button) is translated. The unit (and so the kind of sensor) comes from the IoTaWatt as well: each input or output gives one sensor in that unit, and if the unit is Watts it also gives an energy (Wh) sensor. A unit changed on the IoTaWatt is picked up without a restart, within about 10 minutes (see [docs/fixes.md](fixes.md#a-changed-unit-is-picked-up-without-a-restart)).
 
-There is only ever one device, so there are no stale devices to clean up: when you delete a channel or output on the IoTaWatt, its sensors are removed (after the short wait described under *When an entity is unavailable or unknown*) and the device stays.
+There is only ever one device, so there are no stale devices to clean up. When you delete a channel or output on the IoTaWatt, its enabled sensors are removed if Home Assistant is running (after the short wait described under *When an entity is unavailable or unknown*) and the device stays. Some sensors can be left behind: see [Leftover sensors](#leftover-sensors).
 
 Attributes on every one: `type` (`Input` or `Output`), and for inputs also `channel` (the channel number).
 
@@ -141,11 +142,24 @@ Because an output has no permanent ID on the device, **renaming an output on the
 
 ## When an entity is unavailable or unknown
 
-- **Power and energy sensors** become *unavailable* when a power poll fails (after its one retry). A sensor the device leaves out of one answer is shown *unavailable* for up to about 5 minutes and is then removed, which is also what happens after you really delete or rename it on the IoTaWatt.
+- **Power and energy sensors** become *unavailable* when a power poll fails (after its one retry). A sensor the device leaves out of one answer is shown *unavailable* for up to about 5 minutes. If it is enabled it is then removed, which is also what happens after you really delete or rename it on the IoTaWatt.
 - **Unknown** means the device sent something impossible (see above), or did not report that value.
 - **Diagnostic sensors** become *unavailable* when the status read fails. The power sensors are not affected. The **Connection** sensor shows *off* instead.
 - A wrong login makes Home Assistant ask for the new password (a repair notice with a form) instead of leaving every entity unavailable.
 - Diagnostic sensors are only created if the library gives access to the device's connection and the first status answer arrives. Otherwise they appear after a later read.
+
+## Leftover sensors
+
+The integration keeps some old entries on purpose, because deleting an entity also loses its name, area and settings. This happens in four cases:
+
+| Case | What you see | How to delete |
+| --- | --- | --- |
+| A channel or output was deleted or renamed while Home Assistant was off, or while the integration was not loaded | its sensors stay *unavailable* | delete them |
+| The deleted or renamed channel or output had sensors that are off (Volts, Amps, VA, PF and so on) | the disabled entries stay, even if Home Assistant was running | enable them first, then delete them |
+| An uploader was removed on the IoTaWatt | its two sensors show *unknown* | reload the integration (**Settings → Devices & services → IoTaWatt**, three-dot menu → **Reload**), then delete them |
+| An input's unit was changed, or an input or output is no longer in Watts | the input's old sensor, or the energy sensor, stays *unavailable* | delete them |
+
+To delete one, go to **Settings → Devices & services → Entities**, select the entity, open its settings (the cog) and choose **Delete**. Home Assistant only offers **Delete** once the integration no longer provides the entity, which is why the disabled and uploader cases need the extra step.
 
 ## Use cases and examples
 
@@ -186,8 +200,8 @@ The same idea works for **Free memory** (a steady fall before restarts), **Wi-Fi
 - **No diagnostic sensors.** Check that the first five minutes have passed, that the sensors are not in the disabled list, and that the library is `ha-iotawattpy` (an old `iotawattpy` left by older forks gives a repair notice; see [migrating-from-kuralabs.md](migrating-from-kuralabs.md#outdated-library)).
 - **An output or input is missing.** Only sensors the IoTaWatt lists are created. Check that it is set up on the device, and that the sensor for its unit is not disabled.
 - **A sensor shows unknown.** Look for "Ignoring impossible" in the log. If the value was real, please [report it](https://github.com/petervk/iotawatt_ha/issues/new/choose).
-- **Restart button says it needs the admin password.** Re-enter the admin username and password in the integration.
-- **Report a problem** with the **Download diagnostics** file from the device page (host, username, password and MAC address are removed).
+- **Restart button says it needs the admin password.** Open **Settings → Devices & services → IoTaWatt**, choose **Reconfigure** in the three-dot menu, and enter the *admin* username and password.
+- **Report a problem** with the **Download diagnostics** file from the device page. It includes the firmware version, last restart, free memory, Wi-Fi signal, datalog delay, the number of failed polls in a row and the kind of the last error. Host, username, password, network name and MAC address are left out; sensor names are included.
 
 ## Removing the integration
 

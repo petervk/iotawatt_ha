@@ -94,6 +94,20 @@ async def _entry(hass: HomeAssistant) -> MockConfigEntry:
     return entry
 
 
+def _form(host: str, username: str = "admin", **more: str) -> dict[str, str]:
+    """What the form sends: the address and the prefilled user name."""
+    return {"host": host, "username": username, **more}
+
+
+def _fields(result) -> dict[str, Any]:
+    """Return each form field with the value the form is prefilled with."""
+    fields = {}
+    for key in result["data_schema"].schema:
+        fields[str(key)] = (key.description or {}).get("suggested_value")
+        assert str(key) != "password" or not callable(key.default)
+    return fields
+
+
 async def _start(hass: HomeAssistant, entry: MockConfigEntry):
     result = await entry.start_reconfigure_flow(hass)
     assert result["type"] is FlowResultType.FORM
@@ -109,7 +123,7 @@ async def test_new_host_is_saved_and_reloads(
     result = await _start(hass, entry)
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": NEW_HOST}
+        result["flow_id"], _form(NEW_HOST)
     )
     await hass.async_block_till_done()
 
@@ -129,7 +143,7 @@ async def test_unreachable_host_shows_error_and_changes_nothing(
     result = await _start(hass, entry)
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": OFFLINE_HOST}
+        result["flow_id"], _form(OFFLINE_HOST)
     )
 
     assert result["type"] is FlowResultType.FORM
@@ -144,7 +158,7 @@ async def test_different_device_aborts(hass: HomeAssistant, network: _Network) -
     result = await _start(hass, entry)
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "other.local"}
+        result["flow_id"], _form("other.local")
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -172,7 +186,7 @@ async def test_different_device_that_is_also_discovered_aborts(
     result = await _start(hass, entry)
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "other.local"}
+        result["flow_id"], _form("other.local")
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -180,29 +194,29 @@ async def test_different_device_that_is_also_discovered_aborts(
     assert entry.data["host"] == OLD_HOST
 
 
-async def test_password_changed_on_device_asks_for_login(
+async def test_password_changed_on_device_is_entered_on_the_same_form(
     hass: HomeAssistant, network: _Network
 ) -> None:
-    """If the stored login no longer works, the flow asks for a new one."""
+    """If the stored login no longer works, the form says so and takes a new one."""
     entry = await _entry(hass)
     network.devices[NEW_HOST] = (MAC, "new")
     result = await _start(hass, entry)
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": NEW_HOST}
+        result["flow_id"], _form(NEW_HOST)
     )
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "reconfigure_auth"
+    assert result["step_id"] == "reconfigure"
+    assert result["errors"] == {"base": "invalid_auth"}
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"username": "admin", "password": "wrong"}
+        result["flow_id"], _form(NEW_HOST, password="wrong")
     )
-    assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": "invalid_auth"}
     assert entry.data["host"] == OLD_HOST
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"username": "boss", "password": "new"}
+        result["flow_id"], _form(NEW_HOST, "boss", password="new")
     )
     await hass.async_block_till_done()
 
@@ -212,20 +226,116 @@ async def test_password_changed_on_device_asks_for_login(
     assert entry.state is ConfigEntryState.LOADED
 
 
-async def test_login_step_still_checks_the_device_identity(
+async def test_form_offers_the_login_without_showing_the_password(
     hass: HomeAssistant, network: _Network
 ) -> None:
-    """A different device that asks for a login is refused after the login too."""
+    """The stored user name is filled in; the stored password never is."""
+    entry = await _entry(hass)
+    result = await _start(hass, entry)
+
+    assert _fields(result) == {"host": OLD_HOST, "username": "admin", "password": None}
+
+
+async def test_login_is_changed_although_the_stored_one_works(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """A user login can be swapped for the admin login the restart needs (#190)."""
+    fake_iotawatt.users = {"user": "u"}
+    fake_iotawatt.admins = {"admin": "a"}
+    host = fake_iotawatt.host
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=None,
+        data={"host": host, "username": "user", "password": "u"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await _start(hass, entry)
+    assert set(_fields(result)) == {"host", "username", "password"}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _form(host, "admin", password="a")
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {"host": host, "username": "admin", "password": "a"}
+    assert entry.state is ConfigEntryState.LOADED
+
+
+@pytest.mark.parametrize("username", [None, ""])
+async def test_emptied_user_name_removes_the_stored_login(
+    hass: HomeAssistant, network: _Network, username: str | None
+) -> None:
+    """Emptying the user name removes the login, password included."""
+    entry = await _entry(hass)
+    network.devices[OLD_HOST] = (MAC, None)
+    result = await _start(hass, entry)
+    user_input = {"host": OLD_HOST}
+    if username is not None:
+        user_input["username"] = username
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {"host": OLD_HOST}
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_login_is_not_removed_while_the_device_needs_it(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """A device with a login refuses, and the stored login is kept."""
+    entry = await _entry(hass)
+    result = await _start(hass, entry)
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": OLD_HOST}
+    )
+
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert entry.data == {"host": OLD_HOST, "username": "admin", "password": "old"}
+
+
+async def test_device_without_a_login_needs_none(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """Only the address is asked of a device that has no login."""
+    network.devices = {OLD_HOST: (MAC, None), NEW_HOST: (MAC, None)}
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=MAC.replace(":", ""), data={"host": OLD_HOST}
+    )
+    entry.add_to_hass(hass)
+    result = await _start(hass, entry)
+    assert _fields(result) == {"host": OLD_HOST, "username": None, "password": None}
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": NEW_HOST}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {"host": NEW_HOST}
+
+
+async def test_login_of_a_different_device_is_refused(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """A different device with another password is refused once logged in."""
     network.devices["other.local"] = (OTHER_MAC, "secret")
     entry = await _entry(hass)
     result = await _start(hass, entry)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "other.local"}
+        result["flow_id"], _form("other.local")
     )
-    assert result["step_id"] == "reconfigure_auth"
+    assert result["errors"] == {"base": "invalid_auth"}
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"username": "admin", "password": "secret"}
+        result["flow_id"], _form("other.local", password="secret")
     )
 
     assert result["type"] is FlowResultType.ABORT
@@ -262,7 +372,7 @@ def _register_sensor(hass: HomeAssistant, entry: MockConfigEntry, mac: str) -> N
 async def _reconfigure(hass: HomeAssistant, entry: MockConfigEntry, host: str):
     result = await _start(hass, entry)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": host}
+        result["flow_id"], _form(host)
     )
     await hass.async_block_till_done()
     return result
@@ -306,7 +416,7 @@ async def test_entry_without_unique_id_refuses_a_device_already_set_up(
     """Two entries never get the same device."""
     entry = await _old_entry(hass, network)
     MockConfigEntry(
-        domain=DOMAIN, unique_id="AABBCCDDEEFF", data={"host": NEW_HOST}
+        domain=DOMAIN, unique_id="AABBCCDDEEFF", data=_form(NEW_HOST)
     ).add_to_hass(hass)
 
     result = await _reconfigure(hass, entry, NEW_HOST)
@@ -316,6 +426,7 @@ async def test_entry_without_unique_id_refuses_a_device_already_set_up(
     assert entry.unique_id is None
 
 
+@pytest.mark.expect_log(r"Not setting the unique ID of iotawatt-new\.local")
 async def test_ignored_discovery_does_not_block_an_old_entry(
     hass: HomeAssistant, network: _Network
 ) -> None:

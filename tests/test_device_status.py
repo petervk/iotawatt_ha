@@ -22,6 +22,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 NOW = 1_796_837_959
 
@@ -179,6 +181,7 @@ async def test_sensors_report_device_status(hass: HomeAssistant) -> None:
     assert power.device_id == device.id
 
 
+@EXPECT_UNREACHABLE
 async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -> None:
     """One small request per interval, and none while the power poll fails."""
     connection = _Connection()
@@ -199,6 +202,19 @@ async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -
     assert len(connection.urls) == 2
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
+async def test_failed_status_read_is_translated(hass: HomeAssistant) -> None:
+    """A failed status read gives a translated error that keeps the cause."""
+    connection = _Connection()
+    connection.error = httpx2.ConnectTimeout("timed out")
+    entry = await _setup(hass, connection)
+
+    error = entry.runtime_data.device_status.last_exception
+    assert error.translation_key == "status_failed"
+    assert str(error) == "Status request failed: ConnectTimeout('timed out')"
+
+
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_failed_status_does_not_stop_setup(hass: HomeAssistant) -> None:
     """If the status read fails, power sensors still load; no status entities."""
     connection = _Connection()
@@ -276,6 +292,7 @@ async def test_wifi_details_are_reported(hass: HomeAssistant) -> None:
     )
 
 
+@EXPECT_UNREACHABLE
 async def test_connection_sensor_follows_the_power_poll(
     hass: HomeAssistant, freezer
 ) -> None:
@@ -301,6 +318,7 @@ async def test_connection_sensor_follows_the_power_poll(
     assert hass.states.get(entity_id).state == "on"
 
 
+@pytest.mark.expect_log("Status request failed: ConnectTimeout")
 async def test_connection_sensor_exists_without_status(hass: HomeAssistant) -> None:
     """A failed status read still leaves the connection sensor."""
     connection = _Connection()
@@ -710,16 +728,21 @@ async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
 
 
 def test_every_exception_text_is_in_the_english_file() -> None:
-    """The restart errors and the unreachable-device error each have a text, and the texts name their fields."""
+    """Every translated error has a text, and the texts name their fields."""
     assert sorted(_EXCEPTION_TEXTS) == [
+        "auth_failed",
+        "duplicate_entry",
         "restart_needs_admin",
         "restart_refused",
         "restart_unreachable",
         "restart_unsupported",
+        "status_failed",
         "update_unreachable",
+        "wrong_device",
     ]
     assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
     assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]
+    assert "{error}" in _EXCEPTION_TEXTS["status_failed"]
 
 
 def test_an_uploader_missing_from_the_answer_has_no_value() -> None:
@@ -889,3 +912,47 @@ async def test_garbage_time_after_startup_shows_unknown(
     await hass.async_block_till_done()
 
     assert hass.states.get(restart).state == "unknown"
+
+
+async def _next_read(hass: HomeAssistant, freezer) -> None:
+    freezer.tick(STATUS_INTERVAL)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _device(hass: HomeAssistant, entry: MockConfigEntry) -> dr.DeviceEntry:
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return device
+
+
+@pytest.mark.parametrize("unknown", [None, "", 9])
+async def test_firmware_version_follows_the_status(
+    hass: HomeAssistant, freezer, unknown: Any
+) -> None:
+    """A firmware update shows on the device page; an unknown one changes nothing."""
+    connection = _Connection()
+    entry = await _setup(hass, connection)
+    assert _device(hass, entry).sw_version == "02_08_03"
+
+    newer = {**GOOD, "stats": {**GOOD["stats"], "version": "02_09_00"}}
+    connection.answer = _Response(newer)
+    await _next_read(hass, freezer)
+    assert _device(hass, entry).sw_version == "02_09_00"
+
+    stats = {**GOOD["stats"], "version": unknown}
+    connection.answer = _Response({**GOOD, "stats": stats})
+    await _next_read(hass, freezer)
+    assert _device(hass, entry).sw_version == "02_09_00"
+
+
+async def test_device_page_links_to_the_iotawatt(hass: HomeAssistant) -> None:
+    """The Visit link is the stored address, and follows it after a reload."""
+    connection = _Connection()
+    entry = await _setup(hass, connection)
+    assert _device(hass, entry).configuration_url == "http://iota.test"
+
+    with patch("custom_components.iotawatt.coordinator.Iotawatt", _api(connection)):
+        hass.config_entries.async_update_entry(entry, data={"host": "192.0.2.7"})
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+    assert _device(hass, entry).configuration_url == "http://192.0.2.7"

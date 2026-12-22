@@ -12,6 +12,8 @@ from custom_components.iotawatt.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 INPUT_ID = f"{MAC}-input-3-Watts"
 
@@ -90,6 +92,7 @@ async def test_one_failed_request_is_retried(hass: HomeAssistant) -> None:
     assert hass.states.get(entity_id).state == "250.0"
 
 
+@EXPECT_UNREACHABLE
 async def test_two_failures_make_the_poll_fail(hass: HomeAssistant) -> None:
     """If the second try fails too, the sensors go unavailable as in core."""
     entry, device, entity_id = await _setup(hass)

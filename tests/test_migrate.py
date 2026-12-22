@@ -4,6 +4,7 @@ import logging
 from unittest.mock import MagicMock
 
 from iotawattpy.sensor import Sensor
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
@@ -170,6 +171,7 @@ async def test_migration_is_idempotent(hass: HomeAssistant) -> None:
     assert first == second
 
 
+@pytest.mark.expect_log(r"Not migrating sensor\.\w+: unique ID \S+ is already used")
 async def test_collision_is_skipped_and_logged(hass: HomeAssistant, caplog) -> None:
     """If the core ID already exists, skip, warn and delete nothing."""
     entry = MockConfigEntry(domain=DOMAIN)
