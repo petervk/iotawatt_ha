@@ -9,9 +9,10 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iotawatt.const import DOMAIN
-from homeassistant.config_entries import SOURCE_DHCP, ConfigEntryState
+from homeassistant.config_entries import SOURCE_DHCP, SOURCE_IGNORE, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 MAC = "AA:BB:CC:DD:EE:FF"
@@ -230,3 +231,102 @@ async def test_login_step_still_checks_the_device_identity(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "wrong_device"
     assert entry.data["host"] == OLD_HOST
+
+
+async def _old_entry(hass: HomeAssistant, network: _Network) -> MockConfigEntry:
+    """An entry made before unique IDs, whose device has since moved."""
+    del network.devices[OLD_HOST]
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=OLD_HOST,
+        data={"host": OLD_HOST, "username": "admin", "password": "old"},
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.unique_id is None
+    return entry
+
+
+def _register_sensor(hass: HomeAssistant, entry: MockConfigEntry, mac: str) -> None:
+    """A sensor left in the registry from when the entry last worked."""
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{mac.replace(':', '')}-input-3-Watts",
+        config_entry=entry,
+    )
+
+
+async def _reconfigure(hass: HomeAssistant, entry: MockConfigEntry, host: str):
+    result = await _start(hass, entry)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": host}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+@pytest.mark.parametrize("has_sensor", [True, False])
+async def test_entry_without_unique_id_can_be_reconfigured(
+    hass: HomeAssistant, network: _Network, has_sensor: bool
+) -> None:
+    """An old entry is given the MAC of the device at the new address."""
+    entry = await _old_entry(hass, network)
+    if has_sensor:
+        _register_sensor(hass, entry, MAC)
+
+    result = await _reconfigure(hass, entry, NEW_HOST)
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["host"] == NEW_HOST
+    assert entry.unique_id == "AABBCCDDEEFF"
+    assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_entry_without_unique_id_refuses_a_different_device(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """The registry's sensors tell which device an old entry belongs to."""
+    network.devices["other.local"] = (OTHER_MAC, "old")
+    entry = await _old_entry(hass, network)
+    _register_sensor(hass, entry, MAC)
+
+    result = await _reconfigure(hass, entry, "other.local")
+
+    assert result["reason"] == "wrong_device"
+    assert entry.data["host"] == OLD_HOST
+    assert entry.unique_id is None
+
+
+async def test_entry_without_unique_id_refuses_a_device_already_set_up(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """Two entries never get the same device."""
+    entry = await _old_entry(hass, network)
+    MockConfigEntry(
+        domain=DOMAIN, unique_id="AABBCCDDEEFF", data={"host": NEW_HOST}
+    ).add_to_hass(hass)
+
+    result = await _reconfigure(hass, entry, NEW_HOST)
+
+    assert result["reason"] == "used_by_other_entry"
+    assert entry.data["host"] == OLD_HOST
+    assert entry.unique_id is None
+
+
+async def test_ignored_discovery_does_not_block_an_old_entry(
+    hass: HomeAssistant, network: _Network
+) -> None:
+    """An ignored card for this device leaves the address free to change."""
+    entry = await _old_entry(hass, network)
+    MockConfigEntry(
+        domain=DOMAIN, unique_id="AABBCCDDEEFF", source=SOURCE_IGNORE, data={}
+    ).add_to_hass(hass)
+
+    result = await _reconfigure(hass, entry, NEW_HOST)
+
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["host"] == NEW_HOST
+    assert entry.unique_id is None
