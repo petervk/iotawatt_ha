@@ -199,6 +199,17 @@ async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -
     assert len(connection.urls) == 2
 
 
+async def test_failed_status_read_is_translated(hass: HomeAssistant) -> None:
+    """A failed status read gives a translated error that keeps the cause."""
+    connection = _Connection()
+    connection.error = httpx2.ConnectTimeout("timed out")
+    entry = await _setup(hass, connection)
+
+    error = entry.runtime_data.device_status.last_exception
+    assert error.translation_key == "status_failed"
+    assert str(error) == "Status request failed: ConnectTimeout('timed out')"
+
+
 async def test_failed_status_does_not_stop_setup(hass: HomeAssistant) -> None:
     """If the status read fails, power sensors still load; no status entities."""
     connection = _Connection()
@@ -710,16 +721,19 @@ async def test_restart_refused_for_another_reason(hass: HomeAssistant) -> None:
 
 
 def test_every_exception_text_is_in_the_english_file() -> None:
-    """The restart errors and the unreachable-device error each have a text, and the texts name their fields."""
+    """Every translated error has a text, and the texts name their fields."""
     assert sorted(_EXCEPTION_TEXTS) == [
+        "auth_failed",
         "restart_needs_admin",
         "restart_refused",
         "restart_unreachable",
         "restart_unsupported",
+        "status_failed",
         "update_unreachable",
     ]
     assert "{error}" in _EXCEPTION_TEXTS["restart_refused"]
     assert "{error}" in _EXCEPTION_TEXTS["restart_unreachable"]
+    assert "{error}" in _EXCEPTION_TEXTS["status_failed"]
 
 
 def test_an_uploader_missing_from_the_answer_has_no_value() -> None:

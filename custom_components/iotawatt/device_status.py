@@ -29,7 +29,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import CONNECTION_ERRORS
+from .const import CONNECTION_ERRORS, DOMAIN
 from .coordinator import IotawattConfigEntry, IotawattUpdater, unreachable_error
 from .limits import (
     MAX_FREE_MEMORY,
@@ -330,4 +330,8 @@ class DeviceStatusUpdater(DataUpdateCoordinator[DeviceStatus | None]):
             response.raise_for_status()
             return parse_status(response.json())
         except (*CONNECTION_ERRORS, ValueError) as err:
-            raise UpdateFailed(f"Status request failed: {err!r}") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="status_failed",
+                translation_placeholders={"error": repr(err)},
+            ) from err

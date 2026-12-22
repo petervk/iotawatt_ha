@@ -12,6 +12,7 @@ Everything belongs to one device, **IoTaWatt**, which Home Assistant identifies 
 - [Restart button](#restart-button)
 - [Unique IDs](#unique-ids)
 - [When an entity is unavailable or unknown](#when-an-entity-is-unavailable-or-unknown)
+- [Leftover sensors](#leftover-sensors)
 - [Use cases and examples](#use-cases-and-examples)
 - [Known limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
@@ -52,9 +53,9 @@ Why it is built this way, and how each part is tested, is in [fixes.md](fixes.md
 
 ## Power and energy sensors (inputs and outputs)
 
-One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. These names are not translated, because they are the names you typed on the IoTaWatt; every other entity name (diagnostic sensors, the Restart button) is translated. The unit (and so the kind of sensor) comes from the IoTaWatt as well: the same input or output can produce several sensors if it is set up with several units.
+One sensor is created for every **input** (channel) and **output** set up on the IoTaWatt, and new ones appear without a restart. The sensor name is the name set on the IoTaWatt, shown after the device name like every Home Assistant entity (for example "IoTaWatt solar"). The sensors set Home Assistant's `has_entity_name` (the device name goes in front, the entity name follows), so renaming the device in Home Assistant renames the start of every sensor name; names you gave a sensor yourself are kept, and existing entity IDs do not change. These names are not translated, because they are the names you typed on the IoTaWatt; every other entity name (diagnostic sensors, the Restart button) is translated. The unit (and so the kind of sensor) comes from the IoTaWatt as well: each input or output gives one sensor in that unit, and if the unit is Watts it also gives an energy (Wh) sensor.
 
-There is only ever one device, so there are no stale devices to clean up: when you delete a channel or output on the IoTaWatt, its sensors are removed (after the short wait described under *When an entity is unavailable or unknown*) and the device stays.
+There is only ever one device, so there are no stale devices to clean up. When you delete a channel or output on the IoTaWatt, its enabled sensors are removed if Home Assistant is running (after the short wait described under *When an entity is unavailable or unknown*) and the device stays. Some sensors can be left behind: see [Leftover sensors](#leftover-sensors).
 
 Attributes on every one: `type` (`Input` or `Output`), and for inputs also `channel` (the channel number).
 
@@ -141,11 +142,23 @@ Because an output has no permanent ID on the device, **renaming an output on the
 
 ## When an entity is unavailable or unknown
 
-- **Power and energy sensors** become *unavailable* when a power poll fails (after its one retry). A sensor the device leaves out of one answer is shown *unavailable* for up to about 5 minutes and is then removed, which is also what happens after you really delete or rename it on the IoTaWatt.
+- **Power and energy sensors** become *unavailable* when a power poll fails (after its one retry). A sensor the device leaves out of one answer is shown *unavailable* for up to about 5 minutes. If it is enabled it is then removed, which is also what happens after you really delete or rename it on the IoTaWatt.
 - **Unknown** means the device sent something impossible (see above), or did not report that value.
 - **Diagnostic sensors** become *unavailable* when the status read fails. The power sensors are not affected. The **Connection** sensor shows *off* instead.
 - A wrong login makes Home Assistant ask for the new password (a repair notice with a form) instead of leaving every entity unavailable.
 - Diagnostic sensors are only created if the library gives access to the device's connection and the first status answer arrives. Otherwise they appear after a later read.
+
+## Leftover sensors
+
+The integration keeps some old entries on purpose, because deleting an entity also loses its name, area and settings. This happens in three cases:
+
+| Case | What you see | How to delete |
+| --- | --- | --- |
+| A channel or output was deleted or renamed while Home Assistant was off, or while the integration was not loaded | its sensors stay *unavailable* | delete them |
+| The deleted or renamed channel or output had sensors that are off (Volts, Amps, VA, PF and so on) | the disabled entries stay, even if Home Assistant was running | enable them first, then delete them |
+| An uploader was removed on the IoTaWatt | its two sensors show *unknown* | reload the integration (**Settings → Devices & services → IoTaWatt**, three-dot menu → **Reload**), then delete them |
+
+To delete one, go to **Settings → Devices & services → Entities**, select the entity, open its settings (the cog) and choose **Delete**. Home Assistant only offers **Delete** once the integration no longer provides the entity, which is why the disabled and uploader cases need the extra step.
 
 ## Use cases and examples
 
