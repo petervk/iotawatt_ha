@@ -262,9 +262,6 @@ async def test_a_device_that_does_not_answer_times_out(
     assert not entry.runtime_data.last_update_success
 
 
-@pytest.mark.expect_log(
-    r"IoTaWatt sensor \S+ \(\S+\) is missing from the device's answer"
-)
 async def test_an_incomplete_answer_keeps_the_entities(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -280,6 +277,8 @@ async def test_an_incomplete_answer_keeps_the_entities(
     entry.runtime_data.api.expire_lists()
     await _refresh(hass, entry)
     fake_iotawatt.clear_faults()
+    # Entities that returned are created again once two updates agree.
+    await _refresh(hass, entry)
     await _refresh(hass, entry)
 
     after = {

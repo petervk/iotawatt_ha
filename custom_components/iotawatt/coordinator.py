@@ -203,9 +203,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         # Fork change: see unit_change.py. Energy sensors left over from a
         # unit change are left out, so their entities are unloaded.
         self.stale_energy = stale_energy_keys(data["sensors"])
-        live = {
-            k: v for k, v in data["sensors"].items() if k not in self.stale_energy
-        }
+        live = {k: v for k, v in data["sensors"].items() if k not in self.stale_energy}
         return {**data, "sensors": live}
 
 

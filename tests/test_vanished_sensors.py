@@ -63,7 +63,16 @@ async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-@pytest.mark.parametrize("poll_fails", [False, True])
+@pytest.mark.parametrize(
+    "poll_fails",
+    [
+        False,
+        pytest.param(
+            True,
+            marks=pytest.mark.expect_log(r"Unexpected error fetching .+ data"),
+        ),
+    ],
+)
 async def test_one_incomplete_answer_loses_nothing(
     hass: HomeAssistant, poll_fails: bool
 ) -> None:
@@ -87,6 +96,9 @@ async def test_one_incomplete_answer_loses_nothing(
 
         device.fail = False
         device.sensors.update(backup)
+        # A returning sensor is created again once two updates in a row agree
+        # (see docs/fixes.md, damaged answers).
+        await _poll(hass, entry)
         await _poll(hass, entry)
 
         for unique_id, entity_id in ids.items():
