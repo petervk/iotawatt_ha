@@ -1,7 +1,3 @@
 pytest-homeassistant
 ha-iotawattpy==0.3.0
 pytest-cov
-# Temporary: habluetooth 10 dropped `recover_adapter`, which pytest-homeassistant
-# 2026.11 and 2026.12 patch in every test. Remove once a newer
-# pytest-homeassistant copes with it.
-habluetooth<10

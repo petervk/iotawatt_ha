@@ -39,11 +39,8 @@ jobs:
           if [ -z "$base" ]; then
             base=$(tr -d '[:space:]' < .github/core-baseline.txt)
           fi
-          # Take the highest stable version number (not GitHub's "latest" flag,
-          # which follows publish order and can lag behind patch releases).
-          latest=$( { echo "$base"; gh api "repos/home-assistant/core/releases?per_page=50" \
-            --jq '.[] | select(.prerelease == false and .draft == false) | .tag_name'; } \
-            | grep -E '^[0-9]{4}\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          # Fails the run if GitHub cannot be read, rather than finding nothing new.
+          latest=$(python3 tools/core_watch.py latest "$base")
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           if [ "$base" = "$latest" ]; then
@@ -58,26 +55,9 @@ jobs:
         id: diff
         if: steps.ver.outputs.same == 'false'
         run: |
-          list() {
-            gh api "repos/home-assistant/core/contents/homeassistant/components/iotawatt?ref=$1" \
-              --jq '.[] | "\(.path) \(.sha)"' | sort
-          }
-          list "${{ steps.ver.outputs.base }}" > base.txt
-          list "${{ steps.ver.outputs.latest }}" > latest.txt
-          if diff -q base.txt latest.txt > /dev/null; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No files changed in core's iotawatt integration." | tee changes.txt
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            {
-              echo "Files in core's iotawatt integration that differ between"
-              echo "${{ steps.ver.outputs.base }} and ${{ steps.ver.outputs.latest }} (added, removed or changed):"
-              diff base.txt latest.txt | grep '^[<>]' | awk '{print $2}' | sort -u | sed 's/^/- /'
-              echo
-              echo "Compare: https://github.com/home-assistant/core/compare/${{ steps.ver.outputs.base }}...${{ steps.ver.outputs.latest }}"
-            } | tee changes.txt
-          fi
-          cat changes.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/core_watch.py compare "${{ steps.ver.outputs.base }}" \
+            "${{ steps.ver.outputs.latest }}" > changes.txt
+          tee -a "$GITHUB_STEP_SUMMARY" < changes.txt
 
       - uses: actions/setup-python@v7
         if: steps.ver.outputs.same == 'false'
@@ -89,8 +69,7 @@ jobs:
         if: steps.ver.outputs.same == 'false'
         run: |
           set +e
-          pip install "pytest-homeassistant==${{ steps.ver.outputs.latest }}" \
-            "$(jq -r '.requirements[0]' custom_components/iotawatt/manifest.json)" > install.log 2>&1
+          python tools/install_test_requirements.py "${{ steps.ver.outputs.latest }}" > install.log 2>&1
           if [ $? -ne 0 ]; then
             echo "result=install_failed" >> "$GITHUB_OUTPUT"
             tail -n 30 install.log > tests.txt
@@ -115,7 +94,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open an issue if attention is needed
-        if: steps.ver.outputs.same == 'false' && (steps.diff.outputs.changed == 'true' || steps.tests.outputs.result != 'passed')
+        if: steps.ver.outputs.same == 'false' && (steps.diff.outputs.changed != 'false' || steps.tests.outputs.result != 'passed')
         run: |
           title="Home Assistant ${{ steps.ver.outputs.latest }}: review this fork"
           existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')

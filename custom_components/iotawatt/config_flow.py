@@ -262,54 +262,55 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Change the host of an existing entry, keeping its device and login."""
+        """Change the host or login of an existing entry, keeping its device.
+
+        Fork change (docs/fixes.md): one form for all three, so the login can
+        also be changed while the stored one still works.
+        """
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self._data = {**entry.data, **user_input}
-            errors, mac = await read_device(self.hass, self._data)
-            if not errors:
-                return await self._async_finish_reconfigure(mac)
-            if errors == {"base": "invalid_auth"}:
-                return await self.async_step_reconfigure_auth()
-
-        schema = probatio.Schema(
-            {
-                probatio.Required(
-                    CONF_HOST, default=(user_input or entry.data).get(CONF_HOST, "")
-                ): str,
-            }
-        )
-        return self.async_show_form(
-            step_id="reconfigure", data_schema=schema, errors=errors
-        )
-
-    async def async_step_reconfigure_auth(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Ask for a new username and password while reconfiguring."""
-        entry = self._get_reconfigure_entry()
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            self._data = {**self._data, **user_input}
+            self._data = self._reconfigured_data(entry.data, user_input)
             errors, mac = await read_device(self.hass, self._data)
             if not errors:
                 return await self._async_finish_reconfigure(mac)
 
         schema = probatio.Schema(
             {
-                probatio.Required(
-                    CONF_USERNAME,
-                    default=(user_input or entry.data).get(CONF_USERNAME) or "",
-                ): str,
-                probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
+                probatio.Required(CONF_HOST): str,
+                probatio.Optional(CONF_USERNAME): str,
+                probatio.Optional(probatio.Secret(CONF_PASSWORD)): str,
             }
         )
+        # The stored password is never put in the form.
+        shown = user_input if user_input is not None else entry.data
+        suggested = {
+            key: shown[key] for key in (CONF_HOST, CONF_USERNAME) if key in shown
+        }
         return self.async_show_form(
-            step_id="reconfigure_auth", data_schema=schema, errors=errors
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            errors=errors,
         )
+
+    @staticmethod
+    def _reconfigured_data(
+        stored: Mapping[str, Any], user_input: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Return the entry data that the Reconfigure form asks for.
+
+        No user name means no login. An empty password keeps the stored one,
+        but only for the stored user name.
+        """
+        data: dict[str, Any] = {CONF_HOST: user_input[CONF_HOST]}
+        if username := user_input.get(CONF_USERNAME):
+            password = user_input.get(CONF_PASSWORD)
+            if not password and username == stored.get(CONF_USERNAME):
+                password = stored.get(CONF_PASSWORD)
+            data[CONF_USERNAME] = username
+            data[CONF_PASSWORD] = password or ""
+        return data
 
     async def _async_finish_reconfigure(self, mac: str | None) -> ConfigFlowResult:
         """Save the new details if the same device answered, then reload."""
@@ -334,7 +335,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             entry,
             unique_id=unique_id,
             title=self._data[CONF_HOST],
-            data_updates=self._data,
+            data=self._data,
         )
 
     def _matches_registered_entities(self, entry: ConfigEntry, mac: str) -> bool:

@@ -19,6 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .fake_iotawatt import Fault
+from .log_check import EXPECT_UNREACHABLE
 
 
 @pytest.fixture(autouse=True)
@@ -61,6 +62,7 @@ async def _later(hass: HomeAssistant, freezer, delta: timedelta) -> None:
     await hass.async_block_till_done(wait_background_tasks=True)
 
 
+@EXPECT_UNREACHABLE
 async def test_status_is_read_right_after_a_recovery(
     hass: HomeAssistant, fake_iotawatt, freezer
 ) -> None:
@@ -81,6 +83,7 @@ async def test_status_is_read_right_after_a_recovery(
     assert fake_iotawatt.count("device_status") == 2
 
 
+@EXPECT_UNREACHABLE
 async def test_a_recovery_soon_after_a_read_waits_for_the_gap(
     hass: HomeAssistant, fake_iotawatt, freezer
 ) -> None:
@@ -96,6 +99,7 @@ async def test_a_recovery_soon_after_a_read_waits_for_the_gap(
     assert fake_iotawatt.count("device_status") == 2
 
 
+@EXPECT_UNREACHABLE
 async def test_no_delayed_read_while_failing_again(
     hass: HomeAssistant, fake_iotawatt, freezer
 ) -> None:
@@ -109,6 +113,7 @@ async def test_no_delayed_read_while_failing_again(
     assert fake_iotawatt.count("device_status") == 1
 
 
+@EXPECT_UNREACHABLE
 async def test_unloading_drops_the_delayed_read(
     hass: HomeAssistant, fake_iotawatt, freezer
 ) -> None:
