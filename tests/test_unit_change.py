@@ -5,6 +5,8 @@ The real integration and library run against the fake IoTaWatt.
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -24,10 +26,11 @@ def _state(hass: HomeAssistant, unique_id: str):
 
 
 async def _change(hass, entry, series, unit: str, value: float) -> None:
-    """Change a unit on the device and let the lists be read again."""
+    """Change a unit on the device and let two updates see it."""
     series.unit = unit
     series.value = value
     entry.runtime_data.api.expire_lists()
+    await _refresh(hass, entry)
     await _refresh(hass, entry)
 
 
@@ -107,3 +110,32 @@ async def test_an_input_changed_from_watts_to_volts(
     new = er.async_get(hass).async_get(_entity_id(hass, "AABBCCDDEEFF-input-1-Volts"))
     assert new.unit_of_measurement == "V"
     assert new.original_device_class == "voltage"
+
+
+async def test_a_list_with_an_entry_missing_once_leaves_no_extra_sensors(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """One damaged series list must not create sensors (#234).
+
+    Inputs take their name and unit by position, so for one update the first
+    input looks like a power sensor, which would also get an energy sensor.
+    """
+    entry = await _setup(hass, fake_iotawatt.host)
+    registry = er.async_get(hass)
+
+    def _unique_ids() -> set[str]:
+        entries = er.async_entries_for_config_entry(registry, entry.entry_id)
+        return {e.unique_id for e in entries}
+
+    before = _unique_ids()
+    listed = fake_iotawatt._series_list(incomplete=False)["series"]
+    with patch.object(
+        fake_iotawatt, "_series_list", lambda **_: {"series": listed[1:]}
+    ):
+        entry.runtime_data.api.expire_lists()
+        await _refresh(hass, entry)
+    for _ in range(3):
+        await _refresh(hass, entry)
+
+    assert _unique_ids() == before
+    assert _state(hass, "AABBCCDDEEFF-input-1-Watts").state == "850"

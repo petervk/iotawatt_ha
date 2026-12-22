@@ -216,9 +216,6 @@ def known_bug(problem: str, damager: Damager) -> int | None:
         return 226
     if "InvalidURL" in problem:
         return 227
-    # A unit from a failed update stays: power factor is no longer a percentage.
-    if damager.kind == "io" and problem == "sensor.t_pf_out: '90.0' -> '0.9'":
-        return 234
     if "is longer than 255" in problem:
         return 229
     return None

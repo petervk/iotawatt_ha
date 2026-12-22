@@ -61,7 +61,9 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **The problem (also in core).** If an output or input was changed on the IoTaWatt to another unit (say Watts to VA), its sensor kept showing the old unit and device class with the new numbers, until Home Assistant restarted. Wrong data went into statistics without any sign (issue #195).
 
-**What happens now.** When the unit changes, the sensor is loaded again with the right unit, device class and state class (`unit_change.py`). The change is seen when the channel list is next read, up to 10 minutes later.
+**What happens now.** When the unit changes, the sensor is loaded again with the right unit, device class and state class (`unit_change.py`). The change is seen when the channel list is next read, up to 10 minutes later, and acted on at the update after that.
+
+**Damaged answers (issue #234).** The IoTaWatt sometimes answers with damaged data, and the library keeps what it read even when the update then fails. So a changed unit, or a new sensor, is only acted on after **two successful updates in a row** agree on it (about 30 seconds apart; two is a guess that one bad answer does not repeat). Meanwhile a sensor whose unit looks different is unavailable, and a new input or output appears one update later than it otherwise would.
 
 - An **output** keeps its entity, name and history. Home Assistant may show its "units changed" notice for the statistics, which is right here.
 - An **input's** unique ID includes the unit, as in core, so it gets a new entity. The old one stays, unavailable.
@@ -69,7 +71,7 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **Limits.** Like any sensor, a new entity for a unit that is off by default (such as Volts or VA) starts disabled. An entity you already have stays enabled or disabled as it was. Delete leftovers by hand under **Settings → Devices & services → Entities**.
 
-**How it is tested.** `tests/test_unit_change.py`, against the fake IoTaWatt: an output changed to VA keeps its registry entry and never shows the new number with the old unit; its energy sensor is unavailable (also after more polls than a missing sensor is held) and returns; an input changed from Volts to Watts and from Watts to Volts.
+**How it is tested.** `tests/test_unit_change.py`, against the fake IoTaWatt: an output changed to VA keeps its registry entry and never shows the new number with the old unit; its energy sensor is unavailable (also after more polls than a missing sensor is held) and returns; an input changed from Volts to Watts and from Watts to Volts; and a series list with one entry missing for one update leaves no extra sensors. `tests/test_garbage_bugs.py`: a wrong unit read during a failed update does not stick.
 
 ## One retry before sensors go unavailable
 

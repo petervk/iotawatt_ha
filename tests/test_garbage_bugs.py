@@ -168,7 +168,6 @@ async def test_a_very_long_network_name_is_not_an_error(
     assert not [r for r in caplog.records if "longer than 255" in r.getMessage()]
 
 
-@pytest.mark.xfail(strict=True, reason="unit kept from a failed update, #234")
 async def test_a_unit_from_a_failed_update_does_not_stick(
     hass: HomeAssistant, fake_iotawatt: FakeIotawatt
 ) -> None:
