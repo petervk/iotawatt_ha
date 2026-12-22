@@ -32,7 +32,7 @@ Add the integration under **Settings → Devices & services → Add integration 
 - **Host**: the host name or IP address of your IoTaWatt on the local network, for example `iotawatt.local` or `192.168.1.50` (no `http://`). Your router's list of connected devices shows the address; a fixed (reserved) address stops it changing later. Setup checks that the device answers before it saves anything.
 - **Username** and **Password**: asked only if the IoTaWatt has a login. Use the user name and password you set on the device's own web page. The *user* login is enough for the power and energy sensors; the optional Restart button needs the *admin* login. If the device has no login, Home Assistant does not ask for these two.
 
-Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [Data updates](#data-updates)). If the password changes later, Home Assistant asks for the new one.
+To change the host or login later, use **Reconfigure** in the entry's three-dot menu. Nothing else can be set. There is no options page, because the polling intervals are fixed on purpose (see [Data updates](#data-updates)). If the password changes later, Home Assistant asks for the new one.
 
 ## Data updates
 
@@ -186,7 +186,7 @@ The same idea works for **Free memory** (a steady fall before restarts), **Wi-Fi
 - **No diagnostic sensors.** Check that the first five minutes have passed, that the sensors are not in the disabled list, and that the library is `ha-iotawattpy` (an old `iotawattpy` left by older forks gives a repair notice; see [migrating-from-kuralabs.md](migrating-from-kuralabs.md#outdated-library)).
 - **An output or input is missing.** Only sensors the IoTaWatt lists are created. Check that it is set up on the device, and that the sensor for its unit is not disabled.
 - **A sensor shows unknown.** Look for "Ignoring impossible" in the log. If the value was real, please [report it](https://github.com/petervk/iotawatt_ha/issues/new/choose).
-- **Restart button says it needs the admin password.** Re-enter the admin username and password in the integration.
+- **Restart button says it needs the admin password.** Open **Settings → Devices & services → IoTaWatt**, choose **Reconfigure** in the three-dot menu, and enter the *admin* username and password.
 - **Report a problem** with the **Download diagnostics** file from the device page (host, username, password and MAC address are removed).
 
 ## Removing the integration
