@@ -48,7 +48,6 @@ def _entities(hass: HomeAssistant, entry: MockConfigEntry) -> list[er.RegistryEn
     return er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
 
 
-@pytest.mark.expect_log
 async def test_setup_refuses_another_device(hass: HomeAssistant, fake_iotawatt) -> None:
     """Nothing is created or renamed for a different device; setup retries."""
     entry = MockConfigEntry(
@@ -75,7 +74,6 @@ async def test_setup_refuses_another_device(hass: HomeAssistant, fake_iotawatt) 
     assert fake_iotawatt.paths == ["/status?wifi=yes"]
 
 
-@pytest.mark.expect_log
 async def test_setup_recovers_when_the_address_is_corrected(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
@@ -112,7 +110,7 @@ async def test_setup_loads_a_device_that_reports_no_mac(
     assert entry.state is ConfigEntryState.LOADED
 
 
-@pytest.mark.expect_log
+@pytest.mark.expect_log("could not authenticate")
 @pytest.mark.parametrize(
     ("unique_id", "reason"),
     [
