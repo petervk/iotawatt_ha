@@ -77,7 +77,7 @@ Inputs keep core's unique ID (`{mac}-input-{channel}-{unit}`). Outputs get `{MAC
 
 - **Sensors often go unavailable?** Check the IoTaWatt's own **Status** page. If its running time keeps resetting to a few minutes, the device is restarting, which this integration cannot prevent. See [About IoTaWatt stability](docs/stability.md).
 - **Other problems:** see [docs/entities.md](docs/entities.md#troubleshooting).
-- **Reporting a bug:** use the [issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not Home Assistant or the IoTaWatt project. Include your versions, any IoTaWatt lines from the Home Assistant log and the diagnostics file (**Download diagnostics** on the IoTaWatt device page; address, username, password and MAC address are removed).
+- **Reporting a bug:** use the [issue form](https://github.com/petervk/iotawatt_ha/issues/new/choose), not Home Assistant or the IoTaWatt project. Attach the diagnostics file (**Download diagnostics** on the IoTaWatt device page; it has the device's health and recent errors, without the address, username, password or MAC address) and include your versions and any IoTaWatt lines from the Home Assistant log.
 
 ## Supporting the project
 
