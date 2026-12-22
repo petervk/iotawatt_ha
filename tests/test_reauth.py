@@ -149,6 +149,39 @@ async def test_password_changed_before_startup_asks_for_it(
     assert len(_reauth_flows(hass)) == 1
 
 
+async def test_rejected_password_at_startup_is_explained(
+    hass: HomeAssistant, device: _Device
+) -> None:
+    """The integration page shows a translated reason for the failed setup."""
+    device.password = "new"
+    entry = _entry(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.error_reason_translation_key == "auth_failed"
+    assert entry.reason == "The IoTaWatt rejected the username or password"
+
+
+@pytest.mark.parametrize("connect_still_works", [False, True])
+async def test_rejected_password_while_running_is_translated(
+    hass: HomeAssistant, device: _Device, connect_still_works: bool
+) -> None:
+    """Both ways a poll can give up on the password use the translated error."""
+    entry = _entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    if connect_still_works:
+        device.reject_next_updates = 2
+    else:
+        device.password = "new"
+    await _poll(hass, entry)
+
+    error = entry.runtime_data.last_exception
+    assert error.translation_key == "auth_failed"
+    assert str(error) == "The IoTaWatt rejected the username or password"
+
+
 async def test_reauth_flow_saves_the_new_password(
     hass: HomeAssistant, device: _Device
 ) -> None:
