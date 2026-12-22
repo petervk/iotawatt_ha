@@ -55,6 +55,8 @@ class Fault:
     INCOMPLETE = "incomplete"  # a valid answer with the lists cut short
     SERVER_ERROR = "server_error"  # HTTP 500
     UNAUTHORIZED = "unauthorized"  # HTTP 401 whatever the password
+    BAD_BYTES = "bad_bytes"  # a query answer with bytes that are not text
+    NULL_LISTS = "null_lists"  # "inputs" and "outputs" are null
 
 
 @dataclass
@@ -224,6 +226,8 @@ class FakeIotawatt:
 
         if parts.path == "/status":
             body = self._status(params, incomplete=fault == Fault.INCOMPLETE)
+            if fault == Fault.NULL_LISTS:
+                body = {"inputs": None, "outputs": None}
             return await self._send_json(request, body, fault)
         if parts.path == "/query":
             return await self._query(request, params, fault)
@@ -410,6 +414,10 @@ class FakeIotawatt:
         if params.get("show") == ["series"]:
             body = self._series_list(incomplete=fault == Fault.INCOMPLETE)
             return await self._send_json(request, body, fault)
+        if fault == Fault.BAD_BYTES:
+            return web.Response(
+                body=b'[["\xff\xfe",1,2,3]]', content_type="application/json"
+            )
         select = params.get("select", [""])[0]
         if not (select.startswith("[") and select.endswith("]")):
             return self._query_error("select not an array []")

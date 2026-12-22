@@ -7,4 +7,11 @@ import httpx2
 DOMAIN = "iotawatt"
 VOLT_AMPERE_REACTIVE_HOURS = "VARh"
 
-CONNECTION_ERRORS = (KeyError, json.JSONDecodeError, httpx2.HTTPError)
+# Fork change: UnicodeDecodeError is an answer with bytes that are not text
+# (see docs/fixes.md).
+CONNECTION_ERRORS = (
+    KeyError,
+    json.JSONDecodeError,
+    UnicodeDecodeError,
+    httpx2.HTTPError,
+)

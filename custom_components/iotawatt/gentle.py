@@ -18,6 +18,9 @@ answering that status request. This module:
   (so a one-off incomplete list is checked again at the next update instead of
   being kept for ten minutes);
 * leaves at least ``REQUEST_GAP`` seconds between two requests to the device;
+* checks that the two lists have the expected shape, and that there is a
+  series for every input. Anything else would fail with an unexpected error,
+  which skips the retry and the longer waits;
 * checks that every row of a query answer has exactly one value per series
   asked for. A short or long row would otherwise put values on the wrong
   sensors, or fail with an unexpected error. Such an answer, or an error
@@ -75,6 +78,32 @@ def check_rows(values: Any, columns: int, url: str) -> None:
             raise GarbledAnswerError(
                 f"IoTaWatt query row has {size} values, expected {columns}"
             )
+
+
+def _check_list(answer: Any, key: str, texts: tuple[str, ...]) -> list[Any]:
+    """Return ``answer[key]``, a list of objects that have the ``texts`` strings."""
+    entries = answer.get(key) if isinstance(answer, dict) else None
+    if not isinstance(entries, list) or not all(
+        isinstance(entry, dict) and all(isinstance(entry.get(t), str) for t in texts)
+        for entry in entries
+    ):
+        raise GarbledAnswerError(f"IoTaWatt answer has no usable list of {key}")
+    return entries
+
+
+def check_io(answer: Any) -> None:
+    """Raise GarbledAnswerError unless the inputs and outputs can be read."""
+    _check_list(answer, "inputs", ())
+    _check_list(answer, "outputs", ("name", "units"))
+
+
+def check_series(answer: Any, inputs: int) -> None:
+    """Raise GarbledAnswerError unless there is a series for every input."""
+    series = _check_list(answer, "series", ("name", "unit"))
+    if len(series) < inputs:
+        raise GarbledAnswerError(
+            f"IoTaWatt lists {len(series)} series for {inputs} inputs"
+        )
 
 
 class _ListCache:
@@ -165,13 +194,22 @@ class GentleMixin(_Base):
     # (hence the library's camelCase). Each calls ``super()`` for the real work.
     async def _getInputsandOutputs(self) -> Any:
         """Read the input and output list, at most once per ``LIST_REFRESH``."""
-        return await self._gentle_cached(self._gentle_io, super()._getInputsandOutputs)
+        response = await self._gentle_cached(
+            self._gentle_io, super()._getInputsandOutputs
+        )
+        check_io(response.json())
+        return response
 
     async def _getQueryShowSeries(self) -> Any:
         """Read the list of series, at most once per ``LIST_REFRESH``."""
-        return await self._gentle_cached(
+        response = await self._gentle_cached(
             self._gentle_series, super()._getQueryShowSeries
         )
+        # The library reads the inputs first, and takes each input's name from
+        # the series in the same position.
+        io = self._gentle_io.response
+        check_series(response.json(), len(io.json()["inputs"]) if io else 0)
+        return response
 
     async def _getQuerySelectSeriesCurrent(
         self, sensor_names: list[str], timespan: int
