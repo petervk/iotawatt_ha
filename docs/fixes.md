@@ -103,7 +103,7 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **What happens now.** When the IoTaWatt rejects the username or password, the integration checks once more by logging in again (so a single stray rejection does not interrupt anything). If that is rejected too, polling stops and Home Assistant shows a **Re-authenticate** notice under **Settings → Devices & services**. Entering the current username and password saves them and restarts the integration; the sensors and their history are unchanged. The same notice appears if the password was already wrong when Home Assistant started.
 
-**How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one.
+**How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one. `tests/test_fake_device.py` runs the whole path against the fake IoTaWatt with a real digest password (no mocks): a password changed while running, and one changed before startup, each start the notice, and the new password brings all sensors back.
 
 ## Changing the address or login
 

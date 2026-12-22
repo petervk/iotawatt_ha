@@ -249,7 +249,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is None:
             return self.async_show_form(
                 step_id="discovery_confirm",
-                description_placeholders={CONF_HOST: self._data[CONF_HOST]},
+                description_placeholders={"host": self._data[CONF_HOST]},
             )
         errors = await validate_input(self.hass, self._data)
         if errors == {"base": "invalid_auth"}:
@@ -469,7 +469,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=data_schema,
-            description_placeholders={CONF_HOST: entry.data[CONF_HOST]},
+            description_placeholders={"host": entry.data[CONF_HOST]},
             errors=errors,
         )
 
