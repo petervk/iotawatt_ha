@@ -332,6 +332,8 @@ async def test_live_readings_do_not_count_as_a_changed_list(
 
 
 @pytest.mark.parametrize(("attribute", "new"), [("name", "Renamed"), ("unit", "Amps")])
+# The old name is then missing for a while, which is logged.
+@pytest.mark.expect_log("is missing from the device's answer")
 async def test_a_changed_output_is_still_checked_again_next_update(
     moving_entry: MockConfigEntry,
     fake_recorded_iotawatt: FakeIotawatt,
