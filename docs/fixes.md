@@ -139,6 +139,14 @@ The library also trusts the shape of every answer. One of those projects found t
 
 **How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds.
 
+## One request fewer at startup
+
+**The problem (also in core).** When the integration starts, it asks the IoTaWatt for its status page (to check the login and read the MAC address). The library then asks for the very same page again at its first update, because it does not remember that it has just done so.
+
+**What happens now.** The integration tells the library it already has the MAC address, so the page is read once. Startup sends one request fewer, which also saves one 0.2 second wait (see "Gentler polling"), about 0.2 seconds in all. If the loaded library does not have that flag, nothing changes.
+
+**How it is tested.** `tests/test_fake_device.py`: setup against the fake IoTaWatt reads `/status?wifi=yes` exactly once.
+
 ## Reactive energy sensors use Home Assistant's device class
 
 The built-in integration gives the reactive energy (VARh) sensors no device class and the unit text `VARh`. The fork uses the `reactive_energy` device class, whose unit is `varh` (same quantity, different spelling), so Home Assistant can convert and group them like other energy sensors. The state class stays `measurement`; entity IDs and unique IDs are unchanged.
