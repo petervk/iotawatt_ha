@@ -5,7 +5,9 @@
       "reconfigure_successful": "The IoTaWatt details were updated",
       "wrong_device": "That address belongs to a different IoTaWatt. Use the address of the device this entry was set up for, or add the other device as a new entry.",
       "already_configured": "This IoTaWatt is already set up. Its address was updated if it had changed.",
-      "cannot_connect": "Could not reach the IoTaWatt that was found on the network."
+      "cannot_connect": "Could not reach the IoTaWatt that was found on the network.",
+      "already_in_progress": "This IoTaWatt is already waiting to be added.",
+      "unknown": "The IoTaWatt found on the network gave an unexpected answer. See the log, or add it by hand."
     },
     "error": {
       "cannot_connect": "Failed to connect",

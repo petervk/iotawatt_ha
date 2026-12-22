@@ -130,11 +130,13 @@ Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawa
 
 **What happens now.** Home Assistant offers a found device as a discovered entry. The integration first checks that it answers (one small request), then asks for confirmation, and asks for the login if the device wants one. A DHCP announcement carries the MAC address, which is the entry's unique ID; for an mDNS announcement the MAC is read from the device. If that MAC already has an entry, nothing new is offered and the entry's host is updated to the new address, so a changed address fixes itself (discovery-update-info).
 
+A device with a login does not give its MAC to an mDNS lookup. It is then recognised by address: nothing is offered if an entry's host is the announced IP address or mDNS name, or a name that resolves to that IP address. While a card is waiting at that address, further mDNS announcements add no second one. A device that answers with something unexpected is not offered; the next announcement tries again, and the log has the details.
+
 A waiting discovered card does not stop you from adding the device another way (**Add integration**, or the other card when both DHCP and mDNS found it), and adding it closes the leftover card. Before this, it was refused with "already in progress"; only automatic discovery is refused that way now. **Reconfigure** pointed at a different device that is waiting as discovered says it is the wrong device.
 
-**Limits.** A device renamed to something that does not start with `iotawatt` is not found; add it by hand as before. Discovery only runs while the device announces itself (at boot, on DHCP renewal and on mDNS refresh).
+**Limits.** With a login, an mDNS announcement alone cannot tell which device moved: after a change of address a card is shown, and finishing it (with the login) updates the existing entry's host. DHCP announcements carry the MAC and update the host by themselves. Also with a login: a different device that takes over an address an entry still points at is not offered by mDNS (add it by hand); a device already set up and ignored as a DHCP-discovered card can be offered again by mDNS; and if the mDNS card comes first and DHCP follows, two cards show (finishing either removes both). A device renamed to something that does not start with `iotawatt` is not found; add it by hand as before. Discovery only runs while the device announces itself (at boot, on DHCP renewal and on mDNS refresh).
 
-**How it is tested.** `tests/test_discovery.py`: a found device (DHCP and mDNS) is offered, confirmed and added with its MAC as unique ID, also with a login; a known device at a new address keeps its entry and gets the new host; an unreachable or vanished device is not offered; a wrong login shows the error; a device with a waiting card can be added by hand or from the other card, and no card is left over; another device's card stays; the manifest lists both matchers. `tests/test_reconfigure.py` covers Reconfigure with a discovered other device.
+**How it is tested.** `tests/test_discovery.py`: a found device (DHCP and mDNS) is offered, confirmed and added with its MAC as unique ID, also with a login; a known device at a new address keeps its entry and gets the new host; an unreachable or vanished device is not offered; a wrong login shows the error; a configured device with a login is not offered again (by address, mDNS name or a name that resolves to it), repeated announcements give one card, and an unexpected answer shows none; a device with a waiting card can be added by hand or from the other card, and no card is left over; another device's card stays; the manifest lists both matchers. `tests/test_reconfigure.py` covers Reconfigure with a discovered other device.
 
 ## The same IoTaWatt can't be added twice
 
@@ -221,4 +223,21 @@ The firmware version is shown as the device's software version.
 
 **Not tested on a real device yet.** The uploader, device and passwords parts were read from the firmware source, not from Peter's device (which has no uploader set up; it answers `[]`). Parts a firmware version does not send simply show *unknown* or are not created.
 
-**How it is tested.** `tests/test_device_status.py`: values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values and attributes once enabled, an uploader that appears in a later answer, and the retired entities being deleted on start while everything else is kept. `tests/test_diagnostics.py`: the `device_settings` section, without the address, network name or MAC address. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.
+**Impossible numbers.** An unstable IoTaWatt can send garbage here too. Every number below is checked, and one outside its limits (or NaN or infinite) shows as *unknown* until a good answer arrives. The entity is still created. **All of these limits are guesses**, set far beyond what a real device reports; they are in `limits.py`.
+
+| Status value | Kept when |
+| --- | --- |
+| Every time (device clock, last restart, Wi-Fi connected since, datalog first and last record, uploader last post) | from 2020-01-01 to one day ahead of Home Assistant's clock |
+| Run time since restart | 0 to 315,360,000 seconds (10 years) |
+| Free memory | 0 to 1,000,000 bytes |
+| Line frequency | 0 to 100 Hz |
+| Cycle rate, channel rate | 0 to 100,000 |
+| Wi-Fi signal | -150 to -1 dBm |
+| Wi-Fi channel | 1 to 200 |
+| Datalog size | 0 to 1 TB |
+| Datalog record interval | 0 to 86,400 seconds (one day) |
+| Time zone offset | -14 to +14 hours |
+
+The datalog delay is the device clock minus the last History record, so the time limits bound it; a record newer than the clock counts as no delay.
+
+**How it is tested.** `tests/test_device_status.py`: each limit at its edge and just outside, garbage in every number at startup (all entities still created) and after it, values and units, device and unique IDs, disabled-by-default sensors, one request per interval, none while the power poll fails, setup unaffected by a failed status read, nonsense values, the Wi-Fi details, and the connection sensor (on, off while polls fail, back on, and present even when the status read failed). The extra parts: every part read with literal values, nonsense in them, the request asks for exactly those parts, all new entities created disabled, their values and attributes once enabled, an uploader that appears in a later answer, and the retired entities being deleted on start while everything else is kept. `tests/test_diagnostics.py`: the `device_settings` section, without the address, network name or MAC address. The restart button: off by default, sends exactly one `/command?restart` when pressed, and shows an error when refused or unreachable.
