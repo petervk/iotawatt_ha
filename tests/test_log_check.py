@@ -136,3 +136,28 @@ def test_one(server):
 
     result.assert_outcomes(passed=1, errors=1)
     result.stdout.fnmatch_lines(["*custom_components.iotawatt: while closing*"])
+
+
+_LEFTOVER = "Task <Task cancelled name='Task-7' coro=<{}() done>> was still running after final writes shutdown stage"
+
+
+@pytest.mark.parametrize(
+    ("task", "errors"),
+    [
+        ("_async_process_integration_platforms_for_component", 0),
+        ("IotawattUpdater.async_refresh", 1),
+    ],
+)
+def test_task_left_running_at_shutdown(
+    pytester: pytest.Pytester, task: str, errors: int
+) -> None:
+    """Only Home Assistant's own platform loading may be left running."""
+    result = _run(
+        pytester,
+        f"""
+def test_one():
+    logging.getLogger("homeassistant.core").warning({_LEFTOVER.format(task)!r})
+""",
+    )
+
+    result.assert_outcomes(passed=1, errors=errors)

@@ -17,11 +17,18 @@ import re
 import pytest
 
 _CHECKED = ("custom_components.iotawatt", "homeassistant")
-# (logger, start of message) that every test may log.
+# (logger, pattern for the start of the message) that every test may log.
 _ALWAYS_ALLOWED = (
     (
         "homeassistant.loader",
-        "We found a custom integration iotawatt which has not been tested",
+        r"We found a custom integration iotawatt which has not been tested",
+    ),
+    # A test can end while Home Assistant is still loading its own platforms.
+    # Whether it does depends on timing, so it would fail tests at random.
+    (
+        "homeassistant.core",
+        r"Task <Task .*coro=<_async_process_integration_platforms_for_component\(\)"
+        r".* was still running after",
     ),
 )
 
@@ -49,7 +56,7 @@ def _counts(record: logging.LogRecord) -> bool:
     ):
         return False
     return not any(
-        record.name == name and record.getMessage().startswith(start)
+        record.name == name and re.match(start, record.getMessage())
         for name, start in _ALWAYS_ALLOWED
     )
 
