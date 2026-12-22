@@ -71,6 +71,9 @@
     }
   },
   "exceptions": {
+    "duplicate_entry": {
+      "message": "\"{duplicate}\" is the same IoTaWatt as \"{other}\". Remove one of the two entries."
+    },
     "restart_needs_admin": {
       "message": "The IoTaWatt refused the restart: it needs the admin password. Use the Reconfigure option to enter the admin username and password."
     },
@@ -97,6 +100,10 @@
     }
   },
   "issues": {
+    "duplicate_entry": {
+      "title": "IoTaWatt set up twice",
+      "description": "The entries \"{duplicate}\" and \"{other}\" are for the same IoTaWatt. \"{duplicate}\" has been stopped. Under Settings, Devices & services, IoTaWatt, remove one of the two entries. The notice then clears and the other entry keeps running."
+    },
     "outdated_library": {
       "title": "Outdated IoTaWatt library",
       "description": "An old copy of the IoTaWatt library (the `iotawattpy` package installed by the original `kuralabs/iotawatt_ha` integration) is loaded instead of `ha-iotawattpy`. The integration is working around it, so nothing needs to be done urgently. To remove the old package, see the \"Outdated library\" section of the migration guide: {readme_url}"

@@ -724,6 +724,7 @@ def test_every_exception_text_is_in_the_english_file() -> None:
     """Every translated error has a text, and the texts name their fields."""
     assert sorted(_EXCEPTION_TEXTS) == [
         "auth_failed",
+        "duplicate_entry",
         "restart_needs_admin",
         "restart_refused",
         "restart_unreachable",
