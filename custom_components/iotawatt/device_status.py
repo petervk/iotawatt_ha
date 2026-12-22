@@ -25,6 +25,7 @@ import time
 from typing import Any, override
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -222,7 +223,7 @@ def parse_status(payload: Any) -> DeviceStatus:
     return DeviceStatus(
         mac=mac.replace(":", "").upper() if isinstance(mac, str) else None,
         current_time=now,
-        firmware=firmware if isinstance(firmware, str) else None,
+        firmware=_text(firmware),
         start_time=_epoch(stats.get("starttime")),
         run_seconds=_whole(stats.get("runseconds"), 0, MAX_RUN_SECONDS),
         free_memory=_whole(stats.get("stack"), 0, MAX_FREE_MEMORY),
@@ -328,10 +329,28 @@ class DeviceStatusUpdater(DataUpdateCoordinator[DeviceStatus | None]):
                 api._password,
             )
             response.raise_for_status()
-            return parse_status(response.json())
+            status = parse_status(response.json())
         except (*CONNECTION_ERRORS, ValueError) as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="status_failed",
                 translation_placeholders={"error": repr(err)},
             ) from err
+        self._async_set_firmware(status.firmware)
+        return status
+
+    @callback
+    def _async_set_firmware(self, firmware: str | None) -> None:
+        """Show a new firmware version on the device page.
+
+        The entities only set it when they are added, and the IoTaWatt can update
+        itself. An unknown version leaves the one shown. Before the entities
+        exist there is no device yet, and they set the version themselves.
+        """
+        if firmware is None:
+            return
+        registry = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(
+            registry, self.config_entry.entry_id
+        ):
+            registry.async_update_device(device.id, sw_version=firmware)
