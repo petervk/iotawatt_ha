@@ -145,11 +145,12 @@ The library also trusts the shape of every answer. One of those projects found t
 **What happens now.**
 - The two lists are read **every 10 minutes** instead of every 30 seconds. They are read sooner after a failed update, and at the next update after a list changed, so a one-off incomplete list is checked again straight away instead of being kept for 10 minutes. After you rename or add a channel or output on the IoTaWatt, it appears in Home Assistant within about 10 minutes.
 - Requests are spaced **at least 0.2 seconds apart**.
+- The two lists must have the expected shape, with a series for every input. A list that does not, or an answer with bytes that are not text, counts as a garbled answer too: it is retried, and repeated ones count towards the longer wait, instead of failing with an unexpected error.
 - Every row of a query answer must have exactly one value per series asked for. A garbled row, or an error message in place of rows, makes the update fail like a dropped connection, so the retry above tries again (with fresh lists).
 
 **What changes for you.** Two requests fewer per update most of the time, and an update takes up to about a second longer. If the loaded library is older or different and lacks the methods this relies on, the integration polls exactly as before.
 
-**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds.
+**How it is tested.** `tests/test_gentle.py`: the lists are reused and read again after 10 minutes, after a failure, and after a change; rows that are too long or too short and error messages are refused; requests are spaced; an old library is used unchanged; and end to end, a garbled answer is retried with fresh lists and the update succeeds. `tests/test_garbled_answers.py`: bytes that are not text, `null` inputs and outputs, and fewer series than inputs are each retried once, and repeated ones slow the polling without logging a trace.
 
 ## One request fewer at startup
 
