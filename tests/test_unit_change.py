@@ -26,10 +26,11 @@ def _state(hass: HomeAssistant, unique_id: str):
 
 
 async def _change(hass, entry, series, unit: str, value: float) -> None:
-    """Change a unit on the device and let the lists be read again."""
+    """Change a unit on the device and let two updates see it."""
     series.unit = unit
     series.value = value
     entry.runtime_data.api.expire_lists()
+    await _refresh(hass, entry)
     await _refresh(hass, entry)
 
 

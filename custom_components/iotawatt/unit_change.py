@@ -4,7 +4,12 @@ Fork-only module (issue #195; core has the same problem). The library keeps a
 sensor's key when its unit changes and only updates the unit, while an entity
 picks its unit, device class and (for inputs) unique ID when it is created.
 So the sensor platform replaces the entity, which leaves Home Assistant as a
-restart would:
+restart would.
+
+The device sometimes answers with damaged data, and the library stores what it
+read even if the update then fails. So a new unit, or a new sensor, is only
+acted on once two successful updates in a row agree on it (issue #234). Until
+then an entity with another unit is unavailable. Then:
 
 * An output keeps its unique ID, so the same registry entry gets the new unit.
 * An input's unique ID contains the unit, so it gets a new entity. The old one
@@ -22,19 +27,30 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+# The endings the library adds to a power sensor's key for its energy sensors.
+_ENERGY_ENDINGS = ("_lifetime_energy", "_total_energy", "_energy")
+
+
+def _source_key(key: str) -> str:
+    """Return the key of the sensor an energy sensor was made from."""
+    for ending in _ENERGY_ENDINGS:
+        if key.endswith(ending):
+            return key.removesuffix(ending)
+    return key
+
 
 def stale_energy_keys(sensors: dict[str, Sensor]) -> set[str]:
-    """Return the energy sensors whose source is no longer in Watts."""
-    not_power = {
-        (sensor.getType(), sensor.getBaseName())
-        for sensor in sensors.values()
-        if sensor.getSuffix() is None and sensor.getUnit() != "Watts"
-    }
+    """Return the energy sensors whose source is no longer in Watts.
+
+    The source is found by key, not name: a damaged answer can leave an input
+    with an energy sensor that carries another input's name.
+    """
     return {
         key
         for key, sensor in sensors.items()
         if sensor.getSuffix() == ".wh"
-        and (sensor.getType(), sensor.getBaseName()) in not_power
+        and (source := sensors.get(_source_key(key))) is not None
+        and source.getUnit() != "Watts"
     }
 
 

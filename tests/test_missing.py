@@ -163,6 +163,7 @@ async def test_a_sensor_that_stays_away_is_removed_and_can_return(
 
         device.sensors["output_grid"] = removed
         await _poll(hass, entry)
+        await _poll(hass, entry)  # created once two updates agree
 
         assert registry.async_get_entity_id("sensor", DOMAIN, OUTPUT_ID)
         assert hass.states.get(output_entity).state == "5.0"
