@@ -58,6 +58,7 @@ class Fault:
     UNAUTHORIZED = "unauthorized"  # HTTP 401 whatever the password
     BAD_BYTES = "bad_bytes"  # a query answer with bytes that are not text
     NULL_LISTS = "null_lists"  # "inputs" and "outputs" are null
+    ERROR_REPLY = "error_reply"  # HTTP 500 with a JSON object that says why
 
 
 @dataclass
@@ -241,6 +242,8 @@ class FakeIotawatt:
             await self._released.wait()  # until the fake stops
         if fault == Fault.SERVER_ERROR:
             return web.Response(status=500, text="Internal Server Error")
+        if fault == Fault.ERROR_REPLY:
+            return web.json_response({"error": "out of memory"}, status=500)
 
         if parts.path == "/status":
             body = self._status(params, incomplete=fault == Fault.INCOMPLETE)
@@ -444,7 +447,7 @@ class FakeIotawatt:
         row: list[Any] = []
         for name in select[1:-1].split(","):
             if name == "time.iso":
-                row.append(datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S"))
+                row.append(_period_start(params["begin"][0]))
                 continue
             value = self._value_of(name)
             if value is None:
@@ -471,6 +474,16 @@ class FakeIotawatt:
                 value = s.wh if method in ("wh", "varh") else s.value
                 return _number(value, 1 if digits is None else digits)
         return None
+
+
+def _period_start(begin: str) -> str:
+    """The time of the one row of a ``group=all`` query: where it starts.
+
+    ``d`` is the last midnight. The fake's local time is UTC.
+    """
+    if begin == "d":
+        return datetime.now(UTC).strftime("%Y-%m-%dT00:00:00")
+    return begin.removesuffix("Z")
 
 
 def _number(value: float, digits: int) -> float:
