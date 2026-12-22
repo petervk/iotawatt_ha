@@ -28,25 +28,17 @@
         }
       },
       "reconfigure": {
-        "title": "Change the IoTaWatt address",
-        "description": "Enter the new host name or IP address. The stored username and password are tried first.",
+        "title": "Change the IoTaWatt address or login",
+        "description": "Change what you need to. Leave the password empty to keep the stored one.",
         "data": {
-          "host": "Host"
-        },
-        "data_description": {
-          "host": "The hostname or IP address of your IoTaWatt device."
-        }
-      },
-      "reconfigure_auth": {
-        "title": "Change the IoTaWatt login",
-        "description": "The IoTaWatt needs a username and password. Enter the current ones.",
-        "data": {
+          "host": "Host",
           "username": "Username",
           "password": "Password"
         },
         "data_description": {
-          "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
-          "password": "The password for that user name."
+          "host": "The hostname or IP address of your IoTaWatt device.",
+          "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login. Empty it if the IoTaWatt has no login.",
+          "password": "The password for that user name. Needed if you change the user name."
         }
       },
       "reauth_confirm": {
@@ -77,7 +69,7 @@
   },
   "exceptions": {
     "restart_needs_admin": {
-      "message": "The IoTaWatt refused the restart: it needs the admin password. Use the Reconfigure option to enter it."
+      "message": "The IoTaWatt refused the restart: it needs the admin password. Use the Reconfigure option to enter the admin username and password."
     },
     "restart_refused": {
       "message": "The IoTaWatt refused the restart: {error}"

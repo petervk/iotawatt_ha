@@ -13,7 +13,7 @@ ROOT = Path(__file__).parent.parent
 STRINGS = ROOT / "custom_components" / "iotawatt" / "translations" / "en.json"
 
 
-@pytest.mark.parametrize("step_id", ["auth", "reauth_confirm", "reconfigure_auth"])
+@pytest.mark.parametrize("step_id", ["auth", "reauth_confirm", "reconfigure"])
 @pytest.mark.parametrize("field", ["username", "password"])
 def test_the_login_step_explains_each_field(step_id: str, field: str) -> None:
     """Every login form has a description for the username and the password."""
