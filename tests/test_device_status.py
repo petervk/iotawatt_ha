@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx2
 from iotawattpy.sensor import Sensor
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.iotawatt.const import DOMAIN
 from custom_components.iotawatt.device_status import (
@@ -186,8 +186,6 @@ async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -
     assert len(connection.urls) == 1
 
     freezer.tick(STATUS_INTERVAL)
-    from pytest_homeassistant.common import async_fire_time_changed
-
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
     assert len(connection.urls) == 2
@@ -282,8 +280,6 @@ async def test_connection_sensor_follows_the_power_poll(
     hass: HomeAssistant, freezer
 ) -> None:
     """On while polls succeed; off (not unavailable) while the device is unreachable."""
-    from pytest_homeassistant.common import async_fire_time_changed
-
     connection = _Connection()
     await _setup(hass, connection)
     registry, entity_id = _state(hass, "binary_sensor", "connectivity")
@@ -583,8 +579,6 @@ async def test_uploader_added_after_the_first_answer(
     hass: HomeAssistant, freezer
 ) -> None:
     """An uploader that shows up in a later answer gets its sensors then."""
-    from pytest_homeassistant.common import async_fire_time_changed
-
     connection = _Connection()
     await _setup(hass, connection)
     registry = er.async_get(hass)
@@ -750,3 +744,148 @@ def test_status_entities_are_skipped_without_a_status_reader() -> None:
     async_add_status_entities(entry, added.append, sensors=True)
 
     assert added == []
+
+
+# What an unstable device could send: far too big, far too small, not finite.
+GARBAGE_NUMBERS = [9.7e18, 1e17, -1e17, float("inf"), float("nan")]
+
+NUMERIC_FIELDS = (
+    "current_time",
+    "start_time",
+    "run_seconds",
+    "free_memory",
+    "frequency",
+    "rssi",
+    "datalog_delay",
+    "wifi_channel",
+    "wifi_connected",
+    "cycle_rate",
+    "channel_rate",
+    "timezone_offset",
+)
+
+
+def _filled(value: float) -> dict[str, Any]:
+    """Return a status answer with the same value in every numeric place."""
+    stats = ("starttime", "currenttime", "runseconds", "stack", "frequency")
+    return {
+        "stats": dict.fromkeys((*stats, "cyclerate", "chanrate"), value),
+        "wifi": dict.fromkeys(("connecttime", "channel", "RSSI"), value)
+        | {"mac": "AA:BB:CC:DD:EE:FF"},
+        "datalogs": [
+            {"id": "History"}
+            | dict.fromkeys(("firstkey", "lastkey", "size", "interval"), value)
+        ],
+        "uploaders": [{"id": "emoncms", "lastpost": value}],
+        "device": {"timediff": value},
+    }
+
+
+@pytest.mark.parametrize("value", GARBAGE_NUMBERS)
+def test_parse_rejects_impossible_numbers(value: float) -> None:
+    """Every numeric value has limits on both sides."""
+    status = parse_status(_filled(value))
+
+    assert {name: getattr(status, name) for name in NUMERIC_FIELDS} == dict.fromkeys(
+        NUMERIC_FIELDS
+    )
+    history = status.datalog("History")
+    assert (history.first, history.last, history.size, history.interval) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    assert status.uploaders[0].last_post is None
+
+
+# (part, key in the answer, DeviceStatus field, lowest and highest value kept,
+# the values just outside). The numbers are the guesses in docs/fixes.md.
+LIMITS = [
+    ("stats", "runseconds", "run_seconds", 0, 315_360_000, -1, 315_360_001),
+    ("stats", "stack", "free_memory", 0, 1_000_000, -1, 1_000_001),
+    ("stats", "frequency", "frequency", 0, 100, -0.1, 100.1),
+    ("stats", "cyclerate", "cycle_rate", 0, 100_000, -1, 100_001),
+    ("stats", "chanrate", "channel_rate", 0, 100_000, -1, 100_001),
+    ("wifi", "RSSI", "rssi", -150, -1, -151, 0),
+    ("wifi", "channel", "wifi_channel", 1, 200, 0, 201),
+]
+
+
+@pytest.mark.parametrize(
+    ("part", "key", "field", "low", "high", "under", "over"), LIMITS
+)
+def test_parse_status_limits(part, key, field, low, high, under, over) -> None:
+    """A value at a limit is kept; one just outside it is not."""
+    parsed = [
+        getattr(parse_status({part: {key: value}}), field)
+        for value in (low, high, under, over)
+    ]
+
+    assert parsed == [low, high, None, None]
+
+
+@pytest.mark.parametrize(("minutes", "hours"), [(-840, -14), (840, 14)])
+def test_parse_time_zone_limits(minutes: int, hours: int) -> None:
+    """Time zones end 14 hours from UTC."""
+    over = minutes + (1 if minutes > 0 else -1)
+
+    assert parse_status({"device": {"timediff": minutes}}).timezone_offset == hours
+    assert parse_status({"device": {"timediff": over}}).timezone_offset is None
+
+
+def test_parse_datalog_limits() -> None:
+    """Log sizes and record intervals have an upper limit."""
+    log = {"id": "History", "size": 1_000_000_000_000, "interval": 86_400}
+    over = {"id": "History", "size": 1_000_000_000_001, "interval": 86_401}
+
+    kept = parse_status({"datalogs": [log]}).datalog("History")
+    rejected = parse_status({"datalogs": [over]}).datalog("History")
+
+    assert (kept.size, kept.interval) == (1_000_000_000_000, 86_400)
+    assert (rejected.size, rejected.interval) == (None, None)
+
+
+def test_parse_rejects_times_in_the_future(freezer) -> None:
+    """A time more than a day ahead of Home Assistant's clock is not believed."""
+    freezer.move_to("2026-12-09T12:00:00+00:00")
+    day_ahead = 1_796_904_000  # 2026-12-10T12:00:00+00:00
+
+    assert parse_status({"stats": {"starttime": day_ahead}}).start_time == day_ahead
+    assert parse_status({"stats": {"starttime": day_ahead + 1}}).start_time is None
+
+
+async def test_garbage_status_at_startup_creates_every_entity(
+    hass: HomeAssistant,
+) -> None:
+    """Impossible numbers show as unknown, and no entity is missing."""
+    connection = _Connection()
+    connection.answer = _Response(_filled(9.7e18))
+    await _setup(hass, connection)
+
+    for key in (
+        "last_restart",
+        "wifi_connected_since",
+        "wifi_signal",
+        "free_memory",
+        "datalog_delay",
+    ):
+        _, entity_id = _state(hass, "sensor", key)
+        assert hass.states.get(entity_id).state == "unknown", key
+
+
+async def test_garbage_time_after_startup_shows_unknown(
+    hass: HomeAssistant, freezer
+) -> None:
+    """A later impossible time replaces the old value with unknown."""
+    connection = _Connection()
+    await _setup(hass, connection)
+    _, restart = _state(hass, "sensor", "last_restart")
+    assert hass.states.get(restart).state != "unknown"
+
+    connection.answer = _Response({**GOOD, "stats": {"starttime": 9.7e18}})
+    freezer.tick(STATUS_INTERVAL)
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+
+    assert hass.states.get(restart).state == "unknown"
