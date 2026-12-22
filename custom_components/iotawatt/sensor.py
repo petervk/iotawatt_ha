@@ -37,6 +37,7 @@ from .diagnostic_entities import async_add_status_entities
 from .entity import IotawattEntity
 from .limits import is_plausible, is_plausible_reset
 from .unique_id import sensor_unique_id
+from .unit_change import async_replace_entity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -128,22 +129,24 @@ async def async_setup_entry(
 ) -> None:
     """Add sensors for passed config_entry in HA."""
     coordinator = config_entry.runtime_data
-    created = set()
+    # Fork change: keeps the entity too, to replace it when its unit changes
+    # (see unit_change.py).
+    created: dict[str, IotaWattSensor] = {}
 
     @callback
     def _create_entity(key: str) -> IotaWattSensor:
         """Create a sensor entity."""
-        created.add(key)
         data = coordinator.data["sensors"][key]
         description = ENTITY_DESCRIPTION_KEY_MAP.get(
             data.getUnit(), IotaWattSensorEntityDescription(key="base_sensor")
         )
 
-        return IotaWattSensor(
+        created[key] = IotaWattSensor(
             coordinator=coordinator,
             key=key,
             entity_description=description,
         )
+        return created[key]
 
     async_add_entities(_create_entity(key) for key in coordinator.data["sensors"])
 
@@ -151,7 +154,17 @@ async def async_setup_entry(
     def new_data_received() -> None:
         """Check for new sensors."""
         # Forget sensors that are gone, so one that comes back is created again.
-        created.intersection_update(coordinator.data["sensors"])
+        for key in created.keys() - coordinator.data["sensors"].keys():
+            entity = created.pop(key)
+            # Fork change: see unit_change.py. Not deleted, only unloaded.
+            if key in coordinator.stale_energy:
+                async_replace_entity(hass, entity, None, async_add_entities)
+        # Fork change: a new unit needs a new entity (see unit_change.py).
+        for key, entity in list(created.items()):
+            if entity.unit_changed:
+                async_replace_entity(
+                    hass, entity, _create_entity(key), async_add_entities
+                )
         entities = [
             _create_entity(key)
             for key in coordinator.data["sensors"]
@@ -178,6 +191,7 @@ class IotaWattSensor(IotawattEntity[IotawattUpdater], SensorEntity):
         """Initialize the sensor."""
         self._key = key
         data = coordinator.data["sensors"][key]
+        self._unit = data.getUnit()
         super().__init__(coordinator, data.hub_mac_address)
         # Fork change: outputs also get a unique ID (and so a device); see
         # unique_id.py. Inputs are identical to Home Assistant core.
@@ -190,6 +204,12 @@ class IotaWattSensor(IotawattEntity[IotawattUpdater], SensorEntity):
     def _sensor_data(self) -> Sensor:
         """Return sensor data."""
         return self.coordinator.data["sensors"][self._key]
+
+    @property
+    def unit_changed(self) -> bool:
+        """Return True once the device reports another unit for this sensor."""
+        data = self.coordinator.data["sensors"].get(self._key)
+        return data is not None and data.getUnit() != self._unit
 
     @property
     @override
@@ -207,6 +227,11 @@ class IotaWattSensor(IotawattEntity[IotawattUpdater], SensorEntity):
     @override
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
+        # Fork change: this entity is being replaced or unloaded (see
+        # unit_change.py), so never show the new number with the old unit.
+        if self.unit_changed or self._key in self.coordinator.stale_energy:
+            return
+
         if self._key not in self.coordinator.data["sensors"]:
             if self._attr_unique_id:
                 er.async_get(self.hass).async_remove(self.entity_id)
