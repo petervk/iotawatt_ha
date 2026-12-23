@@ -19,7 +19,6 @@ from pytest_homeassistant.components.recorder.common import (
 
 from custom_components.iotawatt import coordinator, gentle
 from custom_components.iotawatt.const import DOMAIN
-from custom_components.iotawatt.missing import MISSING_POLLS_BEFORE_REMOVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -223,59 +222,35 @@ async def test_a_renamed_input_keeps_its_entities_under_the_new_name(
     assert energy.attributes["friendly_name"].endswith("boiler.wh")
 
 
-@pytest.mark.expect_log(
-    r"IoTaWatt sensor output_total\S* \(total(\.wh)?\) (is|was) missing"
-)
 async def test_a_renamed_output_is_a_new_sensor(
     setup_in, hass: HomeAssistant, fake_iotawatt
 ) -> None:
-    """An output is known by its name: the old sensors go, new ones appear."""
+    """An output is known by its name: the old sensors go at once, new ones appear."""
     entry = await setup_in(fake_iotawatt)
     old = f"{MAC}_Output_total"
     new = f"{MAC}_Output_house"
 
     fake_iotawatt.series[3].name = "house"
-    await _poll(hass, entry, times=2)
+    await _poll(hass, entry)
 
     assert _state(hass, new) == "450"
-    assert _state(hass, old) == "unavailable"
-
-    await _poll(hass, entry, times=MISSING_POLLS_BEFORE_REMOVAL)
-
     assert _entity_id(hass, old) is None
     assert _entity_id(hass, f"{old}.wh") is None
-    assert _state(hass, new) == "450"
 
 
 @pytest.mark.parametrize(
     ("index", "power"),
-    [
-        pytest.param(
-            2,
-            f"{MAC}-input-2-Watts",
-            marks=pytest.mark.expect_log(r"\(solar(\.wh)?\) (is|was) missing"),
-        ),
-        pytest.param(
-            3,
-            f"{MAC}_Output_total",
-            marks=pytest.mark.expect_log(r"\(total(\.wh)?\) (is|was) missing"),
-        ),
-    ],
+    [(2, f"{MAC}-input-2-Watts"), (3, f"{MAC}_Output_total")],
     ids=["input", "output"],
 )
-async def test_a_removed_series_goes_after_the_hold(
+async def test_a_removed_series_goes_at_once(
     setup_in, hass: HomeAssistant, fake_iotawatt, index: int, power: str
 ) -> None:
-    """Unavailable first, deleted after enough polls; the others carry on."""
+    """A series removed on the device is deleted at the next update."""
     entry = await setup_in(fake_iotawatt)
 
     del fake_iotawatt.series[index]
     await _poll(hass, entry)
-
-    assert _state(hass, power) == "unavailable"
-    assert _state(hass, f"{MAC}-input-1-Watts") == "850"
-
-    await _poll(hass, entry, times=MISSING_POLLS_BEFORE_REMOVAL - 1)
 
     assert _entity_id(hass, power) is None
     assert _state(hass, f"{MAC}-input-1-Watts") == "850"
