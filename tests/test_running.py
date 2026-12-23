@@ -231,7 +231,8 @@ async def test_a_renamed_output_is_a_new_sensor(
     new = f"{MAC}_Output_house"
 
     fake_iotawatt.series[3].name = "house"
-    await _poll(hass, entry)
+    # A new sensor is created once two updates in a row agree on it.
+    await _poll(hass, entry, times=3)
 
     assert _state(hass, new) == "450"
     assert _entity_id(hass, old) is None
