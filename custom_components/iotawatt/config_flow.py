@@ -151,6 +151,8 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         if mac:
             await self.async_set_unique_id(mac, raise_on_progress=raise_on_progress)
+            if self._discovered:
+                await self._async_close_stale_cards(mac, self._data[CONF_HOST])
             updates = {CONF_HOST: self._data[CONF_HOST]} if self._discovered else None
             self._abort_if_unique_id_configured(updates=updates)
 
@@ -163,6 +165,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle a DHCP request from an IoTaWatt, by name or a known MAC."""
         mac = discovery_info.macaddress.upper()
         await self.async_set_unique_id(mac)
+        await self._async_close_stale_cards(mac, discovery_info.ip)
         self._abort_if_unique_id_configured(updates={CONF_HOST: discovery_info.ip})
         return await self._async_start_discovery(discovery_info.ip, mac, set())
 
@@ -180,18 +183,19 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovered = True
         self._data = {CONF_HOST: host}
         errors, read_mac = await read_device(self.hass, self._data)
-        if errors == {"base": "invalid_auth"}:
-            # Fork change: without the login the device may hide its MAC, so
-            # recognise it by address instead (docs/fixes.md).
-            if await self._async_is_configured_at({host, *names}, mac):
-                return self.async_abort(reason="already_configured")
-            # No await from here to the form, so two announcements can't both pass.
-            if not mac and self._async_cards_for({host}):
-                return self.async_abort(reason="already_in_progress")
-        elif errors:
+        if errors and errors != {"base": "invalid_auth"}:
             return self.async_abort(reason=errors["base"])
-        else:
-            await self._async_use_device_id(mac or read_mac, raise_on_progress=True)
+        if not errors:
+            mac = mac or read_mac
+            await self._async_use_device_id(mac, raise_on_progress=True)
+        # Fork change: an entry from before unique IDs has no ID to match, and
+        # without the login the device may hide its MAC, so also recognise a
+        # configured device by address (docs/fixes.md).
+        if await self._async_is_configured_at({host, *names}, mac):
+            return self.async_abort(reason="already_configured")
+        # No await from here to the form, so two announcements can't both pass.
+        if errors and not mac and self._async_cards_for({host}):
+            return self.async_abort(reason="already_in_progress")
         # Fork change: "name" titles the card (flow_title). Home Assistant gives
         # its own cards, such as the password request, only a "name".
         self.context["title_placeholders"] = {
@@ -203,10 +207,17 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
     async def _async_is_configured_at(self, found: set[str], mac: str | None) -> bool:
         """Return whether an entry points at a found device.
 
-        An entry known to be for a different MAC does not count.
+        An entry known to be for a different MAC does not count, by its unique ID
+        or, for one from before unique IDs, by its entities.
         """
         for entry in self._async_current_entries(include_ignore=False):
             if mac and entry.unique_id and entry.unique_id != mac:
+                continue
+            if (
+                mac
+                and not entry.unique_id
+                and not self._matches_registered_entities(entry, mac)
+            ):
                 continue
             if found & await self._async_addresses(entry.data[CONF_HOST]):
                 return True
@@ -238,13 +249,16 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is None:
             return self.async_show_form(
                 step_id="discovery_confirm",
-                description_placeholders={CONF_HOST: self._data[CONF_HOST]},
+                description_placeholders={"host": self._data[CONF_HOST]},
             )
         errors = await validate_input(self.hass, self._data)
         if errors == {"base": "invalid_auth"}:
             return await self.async_step_auth()
         if errors:
             return self.async_abort(reason="cannot_connect")
+        # Fork change: an entry may have taken this ID while the card waited, and
+        # creating a second one would replace it (docs/fixes.md).
+        self._abort_if_unique_id_configured()
         return await self._async_add_device(self._data)
 
     async def async_step_auth(
@@ -286,12 +300,25 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         from mDNS for a device with a password has no MAC yet, so match its address,
         also when the device is added by name.
         """
+        await self._async_close_cards(data[CONF_HOST])
+        return self.async_create_entry(title=data[CONF_HOST], data=data)
+
+    async def _async_close_cards(self, host: str) -> None:
+        """Close other cards offering a device at this address."""
         if self._async_in_progress():
-            host = data[CONF_HOST]
             addresses = {host, *await self._async_addresses(host)}
             for flow_id in self._async_cards_for(addresses):
                 self.hass.config_entries.flow.async_abort(flow_id)
-        return self.async_create_entry(title=data[CONF_HOST], data=data)
+
+    async def _async_close_stale_cards(self, mac: str, host: str) -> None:
+        """Close cards at the address an entry is about to be moved to.
+
+        Fork change (docs/fixes.md): call before an announcement updates the
+        entry's host. An ignored entry is not set up, so its cards stay.
+        """
+        entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac)
+        if entry and entry.source != SOURCE_IGNORE:
+            await self._async_close_cards(host)
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -375,6 +402,8 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         title = entry.title
         if title == entry.data[CONF_HOST]:
             title = self._data[CONF_HOST]
+        # Fork change: a card for the new address is now stale (docs/fixes.md).
+        await self._async_close_cards(self._data[CONF_HOST])
         return self.async_update_reload_and_abort(
             entry,
             unique_id=unique_id,
@@ -417,7 +446,12 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             errors, mac = await read_device(self.hass, data)
             if not errors:
                 # Fork change: the new login must be for the same device.
-                if is_other_device(entry.unique_id, mac):
+                # An entry from before unique IDs is told apart by its entities.
+                if is_other_device(entry.unique_id, mac) or (
+                    entry.unique_id is None
+                    and mac
+                    and not self._matches_registered_entities(entry, mac)
+                ):
                     return self.async_abort(reason="wrong_device")
                 return self.async_update_reload_and_abort(
                     entry, data_updates=user_input
@@ -435,7 +469,7 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=data_schema,
-            description_placeholders={CONF_HOST: entry.data[CONF_HOST]},
+            description_placeholders={"host": entry.data[CONF_HOST]},
             errors=errors,
         )
 

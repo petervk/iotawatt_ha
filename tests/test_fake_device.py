@@ -121,6 +121,72 @@ async def test_a_wrong_password_asks_for_a_new_one(
     assert [f["context"]["source"] for f in flows] == ["reauth"]
 
 
+@pytest.mark.expect_log(r"Authentication failed while fetching .* data")
+async def test_a_password_changed_while_running_is_asked_for_and_restores_the_sensors(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """Changing the device's password mid-run starts the prompt; the new one fixes it.
+
+    The real library and the real login run against the fake (no mocks), as in
+    a real Home Assistant started against it (checked by hand 2026-12-22).
+    """
+    fake_iotawatt.users = {"user": "secret"}
+    entry = await _setup(hass, fake_iotawatt.host, username="user", password="secret")
+    assert entry.state is ConfigEntryState.LOADED
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+
+    fake_iotawatt.users = {"user": "changed"}
+    await _refresh(hass, entry)
+
+    assert not entry.runtime_data.last_update_success
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+    result = await hass.config_entries.flow.async_configure(
+        flows[0]["flow_id"], {"username": "user", "password": "wrong"}
+    )
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    result = await hass.config_entries.flow.async_configure(
+        flows[0]["flow_id"], {"username": "user", "password": "changed"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reauth_successful"
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data["password"] == "changed"
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    states = _states(hass, entry)
+    assert states["heat_pump"] == "850"
+    assert "unavailable" not in states.values()
+
+
+@pytest.mark.expect_log("for iotawatt integration could not authenticate")
+async def test_a_password_changed_before_startup_is_asked_for_and_restores_the_sensors(
+    hass: HomeAssistant, fake_iotawatt
+) -> None:
+    """A rejected login at startup stops setup and the new password restores it."""
+    fake_iotawatt.users = {"user": "secret"}
+    entry = await _setup(hass, fake_iotawatt.host, username="user", password="secret")
+    fake_iotawatt.users = {"user": "changed"}
+
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+
+    result = await hass.config_entries.flow.async_configure(
+        flows[0]["flow_id"], {"username": "user", "password": "changed"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reauth_successful"
+    assert entry.state is ConfigEntryState.LOADED
+    assert _states(hass, entry)["heat_pump"] == "850"
+
+
 async def test_the_restart_button_needs_the_admin_login(
     hass: HomeAssistant, fake_iotawatt
 ) -> None:
