@@ -31,10 +31,9 @@ from homeassistant.util import dt as dt_util
 from .fake_iotawatt import FakeIotawatt
 from .fake_iotawatt.damage import damage
 from .fake_iotawatt.device import Series
-from .log_check import EXPECT_UNREACHABLE
 
-# What damaged answers are expected to log: rejected readings, failed status
-# reads and, on Home Assistant 2026.11, an unreachable device.
+# What damaged answers are expected to log: rejected readings and failed status
+# reads.
 _REJECTED = pytest.mark.expect_log(
     r"Ignoring impossible (Watts|WattHours|Amps|PF) reading .+ from IoTaWatt sensor",
     r"Ignoring impossible reset time .+ from IoTaWatt sensor",
@@ -178,9 +177,8 @@ def _not_back(before: dict[str, State], after: dict[str, State]) -> list[str]:
 
 
 # Home Assistant's one line for a read that failed, which is what should happen
-# with a damaged answer. (The readings' line is only an error before Home
-# Assistant 2026.12.)
-EXPECTED_ERRORS = ("Error fetching t status data: ", "Error fetching t data: ")
+# with a damaged answer.
+EXPECTED_ERRORS = ("Error fetching t status data: ",)
 
 
 def _errors(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -242,7 +240,6 @@ async def device(socket_enabled, seed: int):
 
 
 @_REJECTED
-@EXPECT_UNREACHABLE
 @pytest.mark.parametrize("seed", SEEDS)
 async def test_damaged_answers_while_running(
     hass: HomeAssistant,
@@ -283,7 +280,6 @@ async def test_damaged_answers_while_running(
 
 
 @_REJECTED
-@EXPECT_UNREACHABLE
 @pytest.mark.parametrize("seed", SEEDS)
 async def test_damaged_answers_during_setup(
     hass: HomeAssistant,

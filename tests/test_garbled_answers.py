@@ -19,7 +19,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .fake_iotawatt import Fault
-from .log_check import EXPECT_UNREACHABLE
 
 # The bad answer, and which request gets it.
 CASES = [
@@ -84,7 +83,6 @@ async def test_one_garbled_answer_is_retried(
     assert fake_iotawatt.count("series") == reads[1] + (1 if kind == "io" else 2)
 
 
-@EXPECT_UNREACHABLE
 @pytest.mark.parametrize(("fault", "kind"), CASES)
 async def test_repeated_garbled_answers_slow_the_polling(
     hass: HomeAssistant,
@@ -104,7 +102,6 @@ async def test_repeated_garbled_answers_slow_the_polling(
     assert entry.runtime_data.update_interval == timedelta(seconds=60)
     assert _heat_pump(hass, entry) == "unavailable"
     assert "Unexpected error" not in caplog.text
-    # Home Assistant 2026.11 adds a trace to any failed update, at debug level.
     assert not [
         r
         for r in caplog.records

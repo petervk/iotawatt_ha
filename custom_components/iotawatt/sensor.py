@@ -235,7 +235,6 @@ class IotaWattSensor(IotawattEntity[IotawattUpdater], SensorEntity):
         """Return False while the device's answer does not fit this sensor."""
         return (
             super().available
-            and not self.coordinator.missing.is_missing(self._key)
             # Fork change: never a number with the wrong unit (unit_change.py).
             and not self.unit_changed
         )

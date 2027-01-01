@@ -105,13 +105,7 @@ def test_entity_gets_id_and_device() -> None:
         entity = IotaWattSensor(coordinator, key, _description_for(sensors[key]))
         assert entity.unique_id == expected
         assert entity.device_info is not None
-        info = entity.device_info
-        # Home Assistant 2026.12 made device info a dataclass; older versions
-        # use a plain dict.
-        connections = (
-            info.connections if hasattr(info, "connections") else info["connections"]
-        )
-        assert ("mac", MAC) in connections
+        assert ("mac", MAC) in entity.device_info.connections
 
 
 def _description_for(data: Sensor):

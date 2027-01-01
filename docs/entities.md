@@ -142,7 +142,7 @@ Because an output has no permanent ID on the device, **renaming an output on the
 
 ## When an entity is unavailable or unknown
 
-- **Power and energy sensors** become *unavailable* when a power poll fails (after its one retry). A sensor the device leaves out of one answer is shown *unavailable* for up to about 5 minutes. If it is enabled it is then removed, which is also what happens after you really delete or rename it on the IoTaWatt.
+- **Power and energy sensors** become *unavailable* when a power poll fails (after its one retry). An enabled sensor the device leaves out of an answer is removed at that update, which is also what happens after you really delete or rename it on the IoTaWatt. If it was only a damaged answer, the sensor comes back by itself once two updates in a row list it again (about a minute), with the same entity ID, name and history.
 - **Unknown** means the device sent something impossible (see above), or did not report that value.
 - **Diagnostic sensors** become *unavailable* when the status read fails. The power sensors are not affected. The **Connection** sensor shows *off* instead.
 - A wrong login makes Home Assistant ask for the new password (a repair notice with a form) instead of leaving every entity unavailable.

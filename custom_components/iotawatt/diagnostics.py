@@ -5,7 +5,7 @@ Fork addition, adapted from No-Signal/ha-iotawatt
 Apache License 2.0). Changes: the device settings from the status page (the
 ones that rarely change and so have no entity), sensors listed by name so the
 MAC address in their IDs is not included, and fork-specific state (device
-health, failed polls, last errors, held missing sensors, library check) added.
+health, failed polls, last errors, library check) added.
 
 Error messages are left out: they can contain the address or login. Only the
 kind of error is listed.
@@ -113,7 +113,6 @@ async def async_get_config_entry_diagnostics(
                 "unit": sensor.getUnit(),
                 "value": sensor.getValue(),
                 "begin": sensor.getBegin(),
-                "held_while_missing": coordinator.missing.is_missing(key),
             }
             for key, sensor in sensors.items()
         ],

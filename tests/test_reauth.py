@@ -13,8 +13,6 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from .log_check import EXPECT_UNREACHABLE
-
 MAC = "AABBCCDDEEFF"
 HOST = "iotawatt.local"
 
@@ -122,7 +120,6 @@ async def test_password_changed_while_running_asks_for_it(
     assert len(_reauth_flows(hass)) == 1
 
 
-@EXPECT_UNREACHABLE
 async def test_rejected_readings_with_a_working_login_do_not_ask(
     hass: HomeAssistant, device: _Device
 ) -> None:

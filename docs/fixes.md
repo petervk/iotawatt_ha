@@ -4,11 +4,11 @@ These changes are independent of the unique IDs for outputs. Each could be propo
 
 ## Statistics no longer jump after a restart (now in Home Assistant itself)
 
-Home Assistant fixed this in its own integration in **2026.12.0**, and this fork now uses the same code. It is listed here because the fork still supports Home Assistant 2026.11, where the built-in integration has the problem.
+Home Assistant's own integration has this fix since **2026.12.0**, and this fork uses the same code. It is listed here for what the fork adds to it, and for statistics that were inflated before the fix.
 
-**The problem.** The IoTaWatt energy sensors have the `total` state class, so Home Assistant needs a `last_reset` timestamp on every state to compile their long-term statistics (which feed the Energy dashboard). Before 2026.12.0, core only set `last_reset` when the first data update arrived, so the **first state written after Home Assistant started had no `last_reset`**. If that state was the last one of a five-minute statistics window, the next window saw the attribute appear, treated it as a counter reset and added the sensor's **entire reading** to the statistics sum: a one-off jump for every energy sensor at once, roughly one restart in ten. Seen on a real install: solar gained about 16.3 kWh and grid import 8.7 kWh in one five-minute window.
+**The problem.** The IoTaWatt energy sensors need a `last_reset` timestamp on every state so Home Assistant can compile their long-term statistics (which feed the Energy dashboard). Before 2026.12.0, the first state written after a restart had none. About one restart in ten, Home Assistant then took the next state for a counter reset and added the sensor's **entire reading** to the statistics: a one-off jump for every energy sensor at once. Seen on a real install: solar gained about 16.3 kWh and grid import 8.7 kWh in one five-minute window.
 
-**How it is handled.** `last_reset` is set when the sensor is created and again on every update, so the first state already carries it. The fork adds two things on top of core: `last_reset` is only set on sensors with the `total` state class (Home Assistant refuses it on any other), and an impossible reset time is ignored (see the next section).
+**What the fork adds.** `last_reset` is only set on sensors with the `total` state class (Home Assistant refuses it on any other), and an impossible reset time is ignored (see the next section).
 
 **How it is tested.** `tests/test_last_reset.py` runs Home Assistant's real recorder and statistics compiler through a restart and checks that the statistics sum does not jump.
 
@@ -45,17 +45,6 @@ NaN and infinite values are rejected too, and so is anything that is not a numbe
 - Helpers built on the sensors (sum groups, Riemann integrals) will see unknown for the affected update. How they treat that depends on their own settings.
 
 The limits live in `custom_components/iotawatt/limits.py` and are covered by `tests/test_limits.py`. The check is kept in its own small module so it could be proposed to core separately from the other changes in this fork.
-
-## Keeping sensors that briefly vanish
-
-> [!IMPORTANT]
-> **The waiting time below is a guess.** It was not derived from how the IoTaWatt actually behaves. This problem was found by reading the code and reproduced in a test; it has not been seen on a real installation.
-
-**The problem (also in core, for inputs).** On every update the IoTaWatt sends the list of its channels and outputs. A sensor missing from that list is treated as removed from the device, and its entity is deleted from Home Assistant. If an unstable IoTaWatt sends one incomplete list, the entities are deleted, and they do not come back until Home Assistant restarts or the integration is reloaded. In core this affects inputs; in this fork it would also affect outputs, because they have unique IDs.
-
-**What happens now.** A sensor missing from the list is kept and shown as **unavailable**. If it is back on a later update, it simply continues. Only after it has been missing for **10 successful updates in a row (about 5 minutes)** is the entity deleted, which is what should happen when you really remove or rename a channel or output on the IoTaWatt. This applies to enabled sensors while Home Assistant runs; others stay until you delete them (see [Leftover sensors](entities.md#leftover-sensors)). A warning is written to the log when a sensor goes missing and when it is finally removed. A sensor that returns after being removed is created again without a restart.
-
-**What changes for you.** After you remove or rename a channel or output on the IoTaWatt, an enabled old entity stays for about 5 minutes as unavailable before it disappears. Before, it disappeared at the next update.
 
 ## A changed unit is picked up without a restart
 
@@ -100,7 +89,7 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **The problem (also in core).** When the IoTaWatt stops answering (unplugged, rebooting, Wi-Fi down), Home Assistant wrote an error to the log, although this is an expected state, not a fault in the integration. The quality scale's *log-when-unavailable* rule asks for one plain line when the device goes away and one when it is back.
 
-**What happens now.** A device that does not answer raises Home Assistant's `UpdateFailedUnreachable`. From Home Assistant 2026.12 the log gets one **info** line ("... is unavailable: The IoTaWatt does not answer") on the first failure and one when it recovers. On 2026.11, which lacks that class, behaviour is as before (one error line). The same applies to the 5-minute status read when it is skipped because the power poll is failing.
+**What happens now.** A device that does not answer raises Home Assistant's `UpdateFailedUnreachable`. The log gets one **info** line ("... is unavailable: The IoTaWatt does not answer") on the first failure and one when it recovers. The same applies to the 5-minute status read when it is skipped because the power poll is failing.
 
 **What changes for you.** Only the log level of that line. Sensors, retries and waiting times are unchanged.
 
@@ -108,9 +97,9 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 ## Asking for the new password (now in Home Assistant itself)
 
-Home Assistant's own integration does this from **2027.1**, and this fork now uses the same code and texts. It is listed here because the fork still supports older versions of Home Assistant, where the built-in integration has the problem. The first version was adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).
+Home Assistant's own integration does this from **2027.1**, and this fork uses the same code and texts. It is listed here for what the fork adds to it. The fork's first version was adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).
 
-**The problem.** If authentication is turned on in the IoTaWatt and its password is changed, the built-in integration before 2027.1 keeps sending the old one. Every update fails, the sensors stay unavailable, and the only way out is to remove the integration and add it again.
+**The problem.** If authentication is turned on in the IoTaWatt and its password is changed, the built-in integration before 2027.1 kept sending the old one. Every update failed, the sensors stayed unavailable, and the only way out was to remove the integration and add it again.
 
 **What happens now.** When the IoTaWatt rejects a reading because of the username or password, the integration checks by logging in again. If that is rejected too, polling stops and Home Assistant shows a **Re-authenticate** notice under **Settings → Devices & services**. Entering the current username and password saves them and restarts the integration; the sensors and their history are unchanged. The same notice appears if the password was already wrong when Home Assistant started. If the login is still accepted, or the IoTaWatt cannot be reached for the check, it counts as a failed update and the next one tries again.
 

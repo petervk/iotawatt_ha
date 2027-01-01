@@ -22,8 +22,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .log_check import EXPECT_UNREACHABLE
-
 MAC = "AABBCCDDEEFF"
 NOW = 1_796_837_959
 
@@ -181,7 +179,6 @@ async def test_sensors_report_device_status(hass: HomeAssistant) -> None:
     assert power.device_id == device.id
 
 
-@EXPECT_UNREACHABLE
 async def test_status_is_read_every_five_minutes(hass: HomeAssistant, freezer) -> None:
     """One small request per interval, and none while the power poll fails."""
     connection = _Connection()
@@ -292,7 +289,6 @@ async def test_wifi_details_are_reported(hass: HomeAssistant) -> None:
     )
 
 
-@EXPECT_UNREACHABLE
 async def test_connection_sensor_follows_the_power_poll(
     hass: HomeAssistant, freezer
 ) -> None:
