@@ -59,11 +59,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 
     Fork changes compared with Home Assistant core (details in docs/fixes.md):
     gentler polling (``gentle.py``), one retry per poll, longer waits while the
-<<<<<<< HEAD
-    device keeps failing, and a password prompt (reauth) on rejected credentials.
-=======
-    device keeps failing, and holding sensors that briefly vanish (``missing.py``).
->>>>>>> origin/main
+    device keeps failing.
     """
 
     api: Iotawatt | None = None
