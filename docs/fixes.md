@@ -1,6 +1,6 @@
 # Fixes over the built-in integration
 
-These changes are independent of the unique IDs for outputs. Each could be proposed to Home Assistant core on its own; the first one is now in core.
+These changes are independent of the unique IDs for outputs. Each could be proposed to Home Assistant core on its own; the restart fix and the password prompt are now in core.
 
 ## Statistics no longer jump after a restart (now in Home Assistant itself)
 
@@ -106,15 +106,17 @@ The limits live in `custom_components/iotawatt/limits.py` and are covered by `te
 
 **How it is tested.** `tests/test_unload_and_logging.py` (one info line for a run of failed polls, one line on recovery) and `tests/test_deprecations_2026_12.py`.
 
-## Asking for the new password
+## Asking for the new password (now in Home Assistant itself)
 
-Adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).
+Home Assistant's own integration does this from **2027.1**, and this fork now uses the same code and texts. It is listed here because the fork still supports older versions of Home Assistant, where the built-in integration has the problem. The first version was adapted from [`darek-margas/iotawatt_ha`](https://github.com/darek-margas/iotawatt_ha) (Apache License 2.0).
 
-**The problem.** If authentication is turned on in the IoTaWatt and its password is changed, the built-in integration keeps sending the old one. Every update fails, the sensors stay unavailable, and the only way out is to remove the integration and add it again.
+**The problem.** If authentication is turned on in the IoTaWatt and its password is changed, the built-in integration before 2027.1 keeps sending the old one. Every update fails, the sensors stay unavailable, and the only way out is to remove the integration and add it again.
 
-**What happens now.** When the IoTaWatt rejects the username or password, the integration checks once more by logging in again (so a single stray rejection does not interrupt anything). If that is rejected too, polling stops and Home Assistant shows a **Re-authenticate** notice under **Settings → Devices & services**. Entering the current username and password saves them and restarts the integration; the sensors and their history are unchanged. The same notice appears if the password was already wrong when Home Assistant started.
+**What happens now.** When the IoTaWatt rejects a reading because of the username or password, the integration checks by logging in again. If that is rejected too, polling stops and Home Assistant shows a **Re-authenticate** notice under **Settings → Devices & services**. Entering the current username and password saves them and restarts the integration; the sensors and their history are unchanged. The same notice appears if the password was already wrong when Home Assistant started. If the login is still accepted, or the IoTaWatt cannot be reached for the check, it counts as a failed update and the next one tries again.
 
-**How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection that passes the second check does not, and the notice refuses a wrong password and saves the right one. `tests/test_fake_device.py` runs the whole path against the fake IoTaWatt with a real digest password (no mocks): a password changed while running, and one changed before startup, each start the notice, and the new password brings all sensors back.
+**What the fork adds.** Two of its other fixes also apply here: a rejected reading is first [tried once more](#one-retry-before-sensors-go-unavailable), so a single stray rejection does not interrupt anything, and the notice [refuses a different IoTaWatt](#refusing-a-different-iotawatt).
+
+**How it is tested.** `tests/test_reauth.py`: a password change while running and before startup both start the notice, a single rejection or a login that is still accepted does not, and the notice refuses a wrong password and saves the right one. `tests/test_coordinator_edges.py`: an IoTaWatt that cannot be reached for the check does not start the notice. `tests/test_fake_device.py` runs the whole path against the fake IoTaWatt with a real digest password (no mocks): a password changed while running, and one changed before startup, each start the notice, and the new password brings all sensors back.
 
 ## Changing the address or login
 

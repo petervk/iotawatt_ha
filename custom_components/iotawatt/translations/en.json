@@ -45,15 +45,15 @@
         }
       },
       "reauth_confirm": {
-        "title": "Authentication failed",
+        "title": "Authentication expired for {name}",
         "description": "The IoTaWatt at {host} rejected the stored username or password. Please enter the current ones.",
         "data": {
           "username": "Username",
           "password": "Password"
         },
         "data_description": {
-          "username": "The user name set on the IoTaWatt's own web page. The restart button needs the admin login.",
-          "password": "The password for that user name."
+          "username": "The user name set on your IoTaWatt device.",
+          "password": "The new password for this user on your IoTaWatt device."
         }
       },
       "user": {
@@ -90,7 +90,7 @@
       "message": "The address now belongs to a different IoTaWatt than the one this entry was set up for. Use Reconfigure to enter the right address, or add the other IoTaWatt as a new entry."
     },
     "auth_failed": {
-      "message": "The IoTaWatt rejected the username or password"
+      "message": "The IoTaWatt rejected the username or password."
     },
     "status_failed": {
       "message": "Status request failed: {error}"
