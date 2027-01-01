@@ -35,8 +35,8 @@ class IotawattEntity[CoordinatorT: DataUpdateCoordinator[Any]](
         """Attach to the IoTaWatt's device (found by its MAC address)."""
         super().__init__(coordinator)
         # Build the device info in one go, never by item or attribute
-        # assignment: it is a plain dict before Home Assistant 2026.12 and a
-        # dataclass from then on, and the two disagree on item access.
+        # assignment: it is a dataclass, and Home Assistant 2027.12 stops
+        # accepting item access.
         # Leave sw_version out when unknown: an explicit None would clear the
         # firmware version another entity of the device has already set.
         info: dict[str, Any] = {

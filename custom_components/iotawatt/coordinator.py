@@ -1,7 +1,7 @@
 """IoTaWatt DataUpdateCoordinator."""
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING, override
 
@@ -15,21 +15,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import httpx_client
 from homeassistant.helpers.debounce import Debouncer
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 
 from .compat import api_options, filter_sensors
 from .const import CONNECTION_ERRORS, DOMAIN
 from .gentle import build_api
 from .unique_id import is_other_device
 from .unit_change import stale_energy_keys
-
-try:
-    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
-except ImportError:  # Home Assistant 2026.11 does not have it yet.
-
-    class UpdateFailedUnreachable(UpdateFailed):  # type: ignore[no-redef]
-        """Stand-in so one raise works everywhere (plain UpdateFailed logging)."""
-
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,7 +79,6 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             ),
         )
 
-        self._last_run: datetime | None = None
         self._failures = 0
         # Fork addition: energy sensors left over from a unit change.
         self.stale_energy: set[str] = set()
@@ -92,14 +87,6 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
     def failed_polls(self) -> int:
         """Return how many polls in a row have failed, for diagnostics."""
         return self._failures
-
-    def update_last_run(self, last_run: datetime) -> None:
-        """Notify coordinator of a sensor last update time."""
-        # We want to fetch the data from the iotawatt since HA was last shutdown.
-        # We retrieve from the sensor last updated.
-        # This method is called from each sensor upon their state being restored.
-        if self._last_run is None or last_run > self._last_run:
-            self._last_run = last_run
 
     def _expire_lists(self) -> None:
         """Make the gentler polling read the device's lists again."""
@@ -177,7 +164,6 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                     translation_domain=DOMAIN, translation_key="auth_failed"
                 ) from err
             raise unreachable_error() from err
-        self._last_run = None
         data = filter_sensors(self.api.getSensors())
         # Fork change: see unit_change.py. Energy sensors left over from a
         # unit change are left out, so their entities are unloaded.
@@ -191,13 +177,13 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         Fork change: core does not try again (see docs/fixes.md).
         """
         try:
-            await api.update(lastUpdate=self._last_run)
+            await api.update()
         except CONNECTION_ERRORS as err:
             _LOGGER.debug("IoTaWatt request failed, trying once more: %r", err)
             self._expire_lists()
             await asyncio.sleep(RETRY_DELAY)
             try:
-                await api.update(lastUpdate=self._last_run)
+                await api.update()
             except CONNECTION_ERRORS:
                 self._expire_lists()
                 raise
@@ -213,7 +199,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 def unreachable_error() -> UpdateFailedUnreachable:
     """Return the error for a device that does not answer.
 
-    Fork change (see docs/fixes.md): from Home Assistant 2026.12 this logs the
+    Fork change (see docs/fixes.md): core raises UpdateFailed. This logs the
     first failure at info level ("IoTaWatt is unavailable") instead of error,
     as the quality scale's log-when-unavailable rule asks.
     """

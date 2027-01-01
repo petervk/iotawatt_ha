@@ -12,7 +12,6 @@ import pytest
 
 from custom_components.iotawatt.entity import IotawattEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import update_coordinator
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .test_backoff import _setup
@@ -20,39 +19,28 @@ from .test_backoff import _setup
 DEVICE_INFO_WARNING = "which is deprecated as device infos are dataclasses"
 
 
-def _fields(info: object) -> dict[str, object]:
-    """The set fields of a device info (a dict before 2026.12, a dataclass after)."""
-    if hasattr(info, "as_dict"):
-        return info.as_dict()  # type: ignore[no-any-return]
-    return dict(info)  # type: ignore[call-overload]
-
-
 def test_device_info_is_not_used_like_a_dict(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Setting the firmware version must not log the 2026.12 dict warning.
+    """Setting the firmware version must not log the dict warning.
 
-    Home Assistant 2026.12 warns, and 2027.12 fails, when a DeviceInfo is used
+    Home Assistant warns, and from 2027.12 fails, when a DeviceInfo is used
     like a dict (``device_info["sw_version"] = ...``).
     """
     with caplog.at_level(logging.WARNING):
         entity = IotawattEntity(MagicMock(), "AABBCCDDEEFF", sw_version="02_08_03")
 
     assert DEVICE_INFO_WARNING not in caplog.text
-    assert _fields(entity.device_info)["sw_version"] == "02_08_03"
+    assert entity.device_info.as_dict()["sw_version"] == "02_08_03"
 
 
 def test_unknown_firmware_version_leaves_the_field_unset() -> None:
     """No firmware version known: do not send None, which would clear it."""
     entity = IotawattEntity(MagicMock(), "AABBCCDDEEFF")
 
-    assert "sw_version" not in _fields(entity.device_info)
+    assert "sw_version" not in entity.device_info.as_dict()
 
 
-@pytest.mark.skipif(
-    not hasattr(update_coordinator, "UpdateFailedUnreachable"),
-    reason="needs Home Assistant 2026.12 (older versions log an error as before)",
-)
 async def test_unreachable_device_is_logged_at_info_not_error(
     hass: HomeAssistant,
     caplog: pytest.LogCaptureFixture,
