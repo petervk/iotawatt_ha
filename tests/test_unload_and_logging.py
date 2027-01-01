@@ -13,10 +13,9 @@ import pytest
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er, update_coordinator
+from homeassistant.helpers import entity_registry as er
 
 from .fake_iotawatt import Fault
-from .log_check import EXPECT_UNREACHABLE
 from .test_fake_device import _refresh, _setup, _states
 
 
@@ -49,7 +48,6 @@ async def test_unloading_removes_the_entities_and_setup_works_again(
     assert _states(hass, entry)["heat_pump"] == "850"
 
 
-@EXPECT_UNREACHABLE
 async def test_a_down_device_is_logged_once_then_recovery_once(
     hass: HomeAssistant, fake_iotawatt, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -70,10 +68,6 @@ async def test_a_down_device_is_logged_once_then_recovery_once(
         and r.levelno >= logging.INFO
     ]
     assert messages == [
-        (
-            ("INFO", "t is unavailable: The IoTaWatt does not answer")
-            if hasattr(update_coordinator, "UpdateFailedUnreachable")
-            else ("ERROR", "Error fetching t data: The IoTaWatt does not answer")
-        ),
+        ("INFO", "t is unavailable: The IoTaWatt does not answer"),
         ("INFO", "Fetching t data recovered"),
     ]

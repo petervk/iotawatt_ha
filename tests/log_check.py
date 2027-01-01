@@ -32,12 +32,6 @@ _ALWAYS_ALLOWED = (
     ),
 )
 
-# Home Assistant 2026.11 logs an error when the device stops answering; newer
-# versions do not. For tests that make the device unreachable.
-EXPECT_UNREACHABLE = pytest.mark.expect_log(
-    r"Error fetching .+ data: The IoTaWatt does not answer"
-)
-
 
 class _Collector(logging.Handler):
     """Keep the warnings, whatever a test does with caplog."""
