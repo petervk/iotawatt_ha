@@ -13,6 +13,8 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
+from .log_check import EXPECT_UNREACHABLE
+
 MAC = "AABBCCDDEEFF"
 HOST = "iotawatt.local"
 
@@ -120,10 +122,28 @@ async def test_password_changed_while_running_asks_for_it(
     assert len(_reauth_flows(hass)) == 1
 
 
+@EXPECT_UNREACHABLE
+async def test_rejected_readings_with_a_working_login_do_not_ask(
+    hass: HomeAssistant, device: _Device
+) -> None:
+    """As in core: no prompt while the stored login itself is still accepted."""
+    entry = _entry(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    device.reject_next_updates = 2
+    await _poll(hass, entry)
+    assert not entry.runtime_data.last_update_success
+    assert not _reauth_flows(hass)
+
+    await _poll(hass, entry)
+    assert entry.runtime_data.last_update_success
+
+
 async def test_one_stray_rejection_does_not_ask(
     hass: HomeAssistant, device: _Device
 ) -> None:
-    """If the password still works when checked again, polling carries on."""
+    """If the second try works, polling carries on without another login."""
     entry = _entry(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -132,7 +152,7 @@ async def test_one_stray_rejection_does_not_ask(
     connects_before = device.connects
     await _poll(hass, entry)
 
-    assert device.connects == connects_before + 1
+    assert device.connects == connects_before
     assert entry.runtime_data.last_update_success
     assert not _reauth_flows(hass)
 
@@ -141,7 +161,7 @@ async def test_one_stray_rejection_does_not_ask(
 async def test_password_changed_before_startup_asks_for_it(
     hass: HomeAssistant, device: _Device
 ) -> None:
-    """A rejected password at startup also starts the flow (core just retries)."""
+    """A rejected password at startup also starts the flow."""
     device.password = "new"
     entry = _entry(hass)
     assert not await hass.config_entries.async_setup(entry.entry_id)
@@ -166,19 +186,15 @@ async def test_rejected_password_at_startup_is_explained(
 
 
 @pytest.mark.expect_log(r"Authentication failed while fetching iotawatt\.local data")
-@pytest.mark.parametrize("connect_still_works", [False, True])
 async def test_rejected_password_while_running_is_translated(
-    hass: HomeAssistant, device: _Device, connect_still_works: bool
+    hass: HomeAssistant, device: _Device
 ) -> None:
-    """Both ways a poll can give up on the password use the translated error."""
+    """A poll that gives up on the password uses the translated error."""
     entry = _entry(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    if connect_still_works:
-        device.reject_next_updates = 2
-    else:
-        device.password = "new"
+    device.password = "new"
     await _poll(hass, entry)
 
     error = entry.runtime_data.last_exception

@@ -49,14 +49,6 @@ BACKOFF_AFTER = 3
 MAX_INTERVAL = timedelta(seconds=120)
 
 
-def _is_unauthorized(err: Exception) -> bool:
-    """Return True if the IoTaWatt rejected the username or password."""
-    return (
-        isinstance(err, httpx2.HTTPStatusError)
-        and err.response.status_code == httpx2.codes.UNAUTHORIZED
-    )
-
-
 if TYPE_CHECKING:
     from .device_status import DeviceStatusUpdater
 
@@ -68,8 +60,7 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
 
     Fork changes compared with Home Assistant core (details in docs/fixes.md):
     gentler polling (``gentle.py``), one retry per poll, longer waits while the
-    device keeps failing, a password prompt (reauth) on rejected credentials,
-    and holding sensors that briefly vanish (``missing.py``).
+    device keeps failing, and holding sensors that briefly vanish (``missing.py``).
     """
 
     api: Iotawatt | None = None
@@ -156,9 +147,9 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
                 raise unreachable_error() from err
 
             if not is_authenticated:
-                # Fork change: ask the user for the new password (see
-                # docs/fixes.md). Core raises UpdateFailed and keeps failing.
-                raise auth_error()
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN, translation_key="auth_failed"
+                )
 
             # Fork change: another IoTaWatt may have taken over the address
             # (see docs/fixes.md). Stop before reading anything from it.
@@ -177,30 +168,17 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
             self.api = api
 
         try:
-            await self.api.update(lastUpdate=self._last_run)
+            await self._async_update_api(self.api)
         except CONNECTION_ERRORS as err:
-            _LOGGER.debug("IoTaWatt request failed, trying once more: %r", err)
-            self._expire_lists()
-            await asyncio.sleep(RETRY_DELAY)
-            if _is_unauthorized(err):
-                # Fork change: check the credentials again before asking the
-                # user for a new password, so one stray rejection does not
-                # interrupt polling.
-                try:
-                    is_authenticated = await self.api.connect()
-                except CONNECTION_ERRORS as conn_err:
-                    raise unreachable_error() from conn_err
-                if not is_authenticated:
-                    self.api = None
-                    raise auth_error() from err
-            try:
-                await self.api.update(lastUpdate=self._last_run)
-            except CONNECTION_ERRORS as retry_err:
-                self._expire_lists()
-                if _is_unauthorized(retry_err):
-                    self.api = None
-                    raise auth_error() from retry_err
-                raise unreachable_error() from retry_err
+            if (
+                isinstance(err, httpx2.HTTPStatusError)
+                and err.response.status_code == httpx2.codes.UNAUTHORIZED
+                and await self._async_login_rejected(self.api)
+            ):
+                raise ConfigEntryAuthFailed(
+                    translation_domain=DOMAIN, translation_key="auth_failed"
+                ) from err
+            raise unreachable_error() from err
         self._last_run = None
         data = filter_sensors(self.api.getSensors())
         # Fork change: see missing.py. Returns a copy that still contains
@@ -215,16 +193,29 @@ class IotawattUpdater(DataUpdateCoordinator[dict[str, dict[str, Sensor]]]):
         )
         return {**data, "sensors": self.missing.merge(previous, live)}
 
+    async def _async_update_api(self, api: Iotawatt) -> None:
+        """Read the device, trying once more if the first try fails.
 
-def auth_error() -> ConfigEntryAuthFailed:
-    """Return the error for a rejected username or password.
+        Fork change: core does not try again (see docs/fixes.md).
+        """
+        try:
+            await api.update(lastUpdate=self._last_run)
+        except CONNECTION_ERRORS as err:
+            _LOGGER.debug("IoTaWatt request failed, trying once more: %r", err)
+            self._expire_lists()
+            await asyncio.sleep(RETRY_DELAY)
+            try:
+                await api.update(lastUpdate=self._last_run)
+            except CONNECTION_ERRORS:
+                self._expire_lists()
+                raise
 
-    Fork change (see docs/fixes.md): shown on the integration page, so it is
-    translated.
-    """
-    return ConfigEntryAuthFailed(
-        translation_domain=DOMAIN, translation_key="auth_failed"
-    )
+    async def _async_login_rejected(self, api: Iotawatt) -> bool:
+        """Return True if the device rejects the stored login when checked again."""
+        try:
+            return not await api.connect()
+        except CONNECTION_ERRORS:
+            return False
 
 
 def unreachable_error() -> UpdateFailedUnreachable:
