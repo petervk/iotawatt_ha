@@ -424,52 +424,50 @@ class IOTaWattConfigFlow(ConfigFlow, domain=DOMAIN):
             entity.unique_id.upper().startswith(mac) for entity in entities
         )
 
-    # Fork addition, adapted from darek-margas/iotawatt_ha
-    # (https://github.com/darek-margas/iotawatt_ha, config_flow.py,
-    # Apache License 2.0): when the IoTaWatt rejects the stored password,
-    # Home Assistant asks for the new one instead of failing on every update.
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
-        """Handle a rejected username or password on an existing entry."""
+        """Perform reauthentication when the device rejects the login."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the current username and password."""
-        entry = self._get_reauth_entry()
+        reauth_entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            data = {**entry.data, **user_input}
-            errors, mac = await read_device(self.hass, data)
+            errors, mac = await read_device(
+                self.hass, {**reauth_entry.data, **user_input}
+            )
             if not errors:
-                # Fork change: the new login must be for the same device.
+                # Fork change: the new login must be for the same device
+                # (docs/fixes.md, "Refusing a different IoTaWatt").
                 # An entry from before unique IDs is told apart by its entities.
-                if is_other_device(entry.unique_id, mac) or (
-                    entry.unique_id is None
+                if is_other_device(reauth_entry.unique_id, mac) or (
+                    reauth_entry.unique_id is None
                     and mac
-                    and not self._matches_registered_entities(entry, mac)
+                    and not self._matches_registered_entities(reauth_entry, mac)
                 ):
                     return self.async_abort(reason="wrong_device")
                 return self.async_update_reload_and_abort(
-                    entry, data_updates=user_input
+                    reauth_entry, data_updates=user_input
                 )
 
-        data_schema = probatio.Schema(
-            {
-                probatio.Required(
-                    CONF_USERNAME,
-                    default=(user_input or entry.data).get(CONF_USERNAME) or "",
-                ): str,
-                probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
-            }
-        )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=data_schema,
-            description_placeholders={"host": entry.data[CONF_HOST]},
+            data_schema=probatio.Schema(
+                {
+                    probatio.Required(
+                        CONF_USERNAME,
+                        default=(user_input or reauth_entry.data).get(CONF_USERNAME)
+                        or "",
+                    ): str,
+                    probatio.Required(probatio.Secret(CONF_PASSWORD)): str,
+                }
+            ),
+            description_placeholders={"host": reauth_entry.data[CONF_HOST]},
             errors=errors,
         )
 

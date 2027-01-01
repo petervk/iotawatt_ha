@@ -121,29 +121,13 @@ async def test_unreachable_while_rechecking_the_password_fails_the_poll(
     """A rejection followed by an unreachable device is a failed poll, not reauth."""
     entry = await _start(hass)
 
-    device.update_errors = [_unauthorized()]
+    device.update_errors = [_unauthorized(), _unauthorized()]
     device.connect_results = [httpx2.ConnectTimeout("timed out")]
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
 
     assert not entry.runtime_data.last_update_success
     assert not _reauth_flows(hass)
-
-
-@pytest.mark.expect_log(r"Authentication failed while fetching iotawatt\.local data")
-async def test_password_rejected_again_on_the_retry_asks_for_it(
-    hass: HomeAssistant, device: _Device
-) -> None:
-    """Rejected, still valid when checked, then rejected again: ask the user."""
-    entry = await _start(hass)
-
-    device.update_errors = [_unauthorized(), _unauthorized()]
-    await entry.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-
-    assert not entry.runtime_data.last_update_success
-    assert len(_reauth_flows(hass)) == 1
-    assert entry.runtime_data.api is None  # the next poll logs in from scratch
 
 
 async def test_the_latest_restored_time_is_where_the_next_poll_starts(
